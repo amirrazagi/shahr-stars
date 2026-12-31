@@ -70,7 +70,7 @@ npm run deploy
    ```
    https://<worker-name>.<subdomain>.workers.dev/webhook
    ```
-2. Secret webhook را به Secret `TELEGRAM_WEBHOOK_SECRET` در Cloudflare اضافه کنید (مقداری لتند و تصادفی).
+2. Secret webhook را به Secret `TELEGRAM_WEBHOOK_SECRET` در Cloudflare اضافه کنید (مقداری تصادفی).
 3. ربات را با این آدرس تنظیم کنید:
 
    ```bash
@@ -80,13 +80,10 @@ npm run deploy
      -d '{"url":"https://<worker-name>.<subdomain>.workers.dev/webhook","secret_token":"<SAME_SECRET>"}'
    ```
 
-   یا از پنل مدیریت، دکمه تنظیم webhook را استفاده کنید.
 
-## ۸. ورود به پنل مدیریت
+## ۸. پنل مدیریت
 
-1. آدرس پنل: `https://<worker-name>.<subdomain>.workers.dev/`
-2. رمز عبور مدیر را از Secret `ADMIN_BOOTSTRAP_PASSWORD` وارد کنید (هنگام اولین درخواست، هاش رمز در دیتابیس ذخیره می‌شود).
-3. پس از ورود، تنظیمات فروشگاه، محصولات و قیمت را کامل کنید.
+پنل مدیریت داخل ربات تلگرام است و فقط برای مدیر باز می‌شود. با حساب مدیر، `/admin` را بفرستید یا دکمهٔ «🛠 پنل مدیریت» را بزنید. از همین‌جا محصولات، دسته‌بندی‌ها، سفارش‌ها، قیمت‌ها، مالی و تنظیمات را مدیریت می‌کنید.
 
 ## ۹. قیمت‌گذاری
 
@@ -101,5 +98,5 @@ npm run deploy
 
 ## نکات
 
-- پنل مدیریت با SPA fallback سرو می‌شود؛ مسیرهای `/api/*` و `/webhook` توسط Workers پردازش می‌شوند.
+- مسیرهای `/api/public/*`، `/api/health` و `/webhook` توسط Worker پردازش می‌شوند. ریشهٔ آدرس Worker 404 برمی‌گرداند.
 - backup دیتابیس را از پنل Cloudflare D1 انجام دهید.

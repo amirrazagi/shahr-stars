@@ -15,7 +15,7 @@ Backend کاملاً روی **Cloudflare Workers** اجرا می‌شود (بد�
 - 🧠 **موتور هوشمند قیمت‌گذاری**: درصدی، مبلغ ثابت، پلکانی، دستی + گرد کردن
 - 📊 سیستم **حسابداری** و میانگین موزون هزینه
 - 🤖 ربات تلگرام کامل با روند ثبت سفارش، فاکتور و تحویل
-- 🛡️ پنل مدیریت فارسی، راست‌چین، مشکی-طلایی، واکنش‌گرا
+- 🛡️ پنل مدیریت کامل داخل ربات تلگرام (فقط برای مدیر)
 - 🔒 امنیت: Secrets فقط در Cloudflare، احراز هویت مدیر، اعتبارسنجی، محدودیت‌طلب
 
 ## 🗂️ ساختار پروژه
@@ -23,16 +23,15 @@ Backend کاملاً روی **Cloudflare Workers** اجرا می‌شود (بد�
 ```
 shahr-stars/
 ├── worker/                 # Backend — Cloudflare Workers (TypeScript)
-│   ├── index.ts            # Router: API, Webhook, Assets
+│   ├── index.ts            # Router: Webhook, API عمومی، health
 │   ├── types.ts            # tipos
 │   ├── config.ts           # تنظیمات فروشگاه
-│   ├── lib/                # HTTP، رمزنگاری، اعتبارسنجی، محدودیت‌طلب
+│   ├── lib/                # HTTP، رمزنگاری، اعتبارسنجی، شناسایی مدیر
 │   ├── db/                 # لایه دسترسی به D1 + d1 wrapper
 │   ├── pricing/            # gram (دستی)، engine، accounting
-│   ├── bot/                # ربات تلگرام (flow، کیبورد، API)
-│   ├── admin/              # احراز هویت + API پنل
+│   ├── bot/                # ربات تلگرام، کیبورد، پنل مدیر، API
+│   ├── admin/              # داشبورد مدیر
 │   └── webhook/            # webhook تلگرام
-├── admin-panel/            # پنل مدیریت (HTML/CSS/JS)
 ├── migrations/             # D1 SQL
 ├── wrangler.toml           # تنظیمات Cloudflare
 ├── docs/                   # راهنماها

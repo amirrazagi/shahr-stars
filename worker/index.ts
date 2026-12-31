@@ -2,17 +2,15 @@
  * Shahr Stars — Cloudflare Worker entry point.
  *
  * Routes:
- *   /api/admin/*        → admin panel REST API (auth-protected)
- *   /webhook, /bot/*    → Telegram webhook (secret-protected)
+ *   /webhook, /bot/*    → Telegram webhook (secret-protected); the owner's
+ *                         admin panel lives inside the bot
  *   /api/public/*       → public read-only endpoints (catalog / pricing)
  *   /api/health         → health check
- *   *                   → admin panel static assets (SPA)
+ *   *                   → 404
  *
  */
 import type { WorkerEnv } from './types.js';
-import { ensureAdminCredential } from './admin/auth.js';
 import { ensureSchema } from './db/schema.js';
-import { handleAdminApi } from './admin/api.js';
 import { handleTelegramWebhook } from './webhook/telegram.js';
 import { listCategories, listProducts } from './db/queries.js';
 import { computeProductPricing, getEffectiveGramCost } from './pricing/engine.js';
@@ -25,8 +23,6 @@ export default {
   async fetch(req: Request, env: WorkerEnv, _ctx: ExecutionContext): Promise<Response> {
     // Create the D1 schema on first use (no manual migration needed).
     await ensureSchema(env).catch((err) => console.error('[schema] setup failed', err));
-    // Ensure the admin credential exists (idempotent; one cheap SELECT).
-    await ensureAdminCredential(env).catch(() => undefined);
 
     const url = new URL(req.url);
     const path = url.pathname;
@@ -35,11 +31,6 @@ export default {
       // ── Health ────────────────────────────────────────────────────────────
       if (path === '/api/health') {
         return Response.json({ ok: true, service: 'shahr-stars', time: Date.now() });
-      }
-
-      // ── Admin API ──────────────────────────────────────────────────────────
-      if (path.startsWith('/api/admin/')) {
-        return await handleAdminApi(env, req, url);
       }
 
       // ── Telegram webhook ──────────────────────────────────────────────────
@@ -69,11 +60,7 @@ export default {
         } });
       }
 
-      // ── Everything else: serve the admin panel (static assets / SPA) ──────
-      if (env.ASSETS) {
-        return await env.ASSETS.fetch(req);
-      }
-      return new Response('Shahr Stars — admin panel asset binding not configured.', { status: 404 });
+      return Response.json({ ok: false, error: 'not found' }, { status: 404 });
     } catch (err) {
       console.error('[worker] unhandled error', err);
       return Response.json(

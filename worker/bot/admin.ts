@@ -112,6 +112,11 @@ export function orderKeyboard(o: Order): unknown {
         { text: '⛔ لغو', callback_data: `adm:status:${o.id}:cancelled` },
       ],
       [
+        { text: '🔢 کد پیگیری', callback_data: `adm:ofield:${o.id}:tracking_code` },
+        { text: '👤 گیرنده', callback_data: `adm:ofield:${o.id}:recipient` },
+      ],
+      [{ text: '📝 یادداشت', callback_data: `adm:ofield:${o.id}:notes` }],
+      [
         { text: '🔙 سفارش‌ها', callback_data: 'adm:orders' },
         { text: '📊 داشبورد', callback_data: 'adm:dashboard' },
       ],

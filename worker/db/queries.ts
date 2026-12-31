@@ -217,7 +217,7 @@ export async function listOrders(env: WorkerEnv, f: OrderFilter = {}): Promise<O
 }
 
 export async function updateOrderStatus(
-  env: WorkerEnv, id: string, patch: Partial<Pick<Order, 'status' | 'payment_status' | 'delivery_status' | 'tracking_code' | 'notes' | 'gram_received'>>,
+  env: WorkerEnv, id: string, patch: Partial<Pick<Order, 'status' | 'payment_status' | 'delivery_status' | 'tracking_code' | 'notes' | 'recipient' | 'gram_received'>>,
 ): Promise<void> {
   const fields: string[] = [];
   const vals: unknown[] = [];
