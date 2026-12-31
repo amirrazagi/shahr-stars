@@ -1,0 +1,110 @@
+/**
+ * Telegram Bot API client helpers.
+ * All calls go through the bot token held ONLY in a Cloudflare Secret.
+ */
+import type { WorkerEnv } from '../types.js';
+import { secret } from '../config.js';
+import { fetchJson } from '../lib/http.js';
+
+const API = 'https://api.telegram.org';
+
+function token(env: WorkerEnv): string {
+  return secret(env, 'TELEGRAM_BOT_TOKEN');
+}
+
+async function call<T = unknown>(env: WorkerEnv, method: string, body: unknown): Promise<T | null> {
+  const data = await fetchJson(`${API}/bot${token(env)}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }, 12000);
+  if (data && typeof data === 'object' && (data as { ok?: boolean }).ok) {
+    return data as T;
+  }
+  return null;
+}
+
+export async function sendMessage(
+  env: WorkerEnv,
+  chatId: number | string,
+  text: string,
+  options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean } = {},
+): Promise<boolean> {
+  const r = await call(env, 'sendMessage', {
+    chat_id: chatId, text,
+    parse_mode: options.parse_mode,
+    reply_markup: options.reply_markup,
+    disable_web_page_preview: options.disable_web_page_preview ?? true,
+  });
+  return !!r;
+}
+
+export async function answerCallbackQuery(env: WorkerEnv, callbackQueryId: string, text?: string): Promise<void> {
+  await call(env, 'answerCallbackQuery', { callback_query_id: callbackQueryId, text });
+}
+
+export async function editMessageText(
+  env: WorkerEnv,
+  chatId: number | string,
+  messageId: number,
+  text: string,
+  options: { parse_mode?: string; reply_markup?: unknown } = {},
+): Promise<boolean> {
+  const r = await call(env, 'editMessageText', {
+    chat_id: chatId, message_id: messageId, text,
+    parse_mode: options.parse_mode, reply_markup: options.reply_markup,
+  });
+  return !!r;
+}
+
+export async function sendPhoto(env: WorkerEnv, chatId: number | string, photo: string, caption?: string): Promise<boolean> {
+  const r = await call(env, 'sendPhoto', { chat_id: chatId, photo, caption });
+  return !!r;
+}
+
+/**
+ * Send a professional invoice as a formatted message. (Payment confirmation is
+ * performed by the admin in the panel; this is the free-plan-compatible flow
+ * that needs no paid payment gateway.)
+ */
+export async function sendInvoiceMessage(
+  env: WorkerEnv,
+  chatId: number | string,
+  invoice: { title: string; caption: string; orderId: string; replyMarkup?: unknown },
+): Promise<boolean> {
+  return sendMessage(env, chatId, invoice.caption, {
+    parse_mode: 'MarkdownV2',
+    reply_markup: invoice.replyMarkup,
+  });
+}
+
+/** Escape text for Telegram MarkdownV2. */
+export function mdv2(text: string): string {
+  return text
+    .replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
+}
+
+/** Build a formatted invoice caption (MarkdownV2). */
+export function formatInvoice(inv: {
+  shopName: string;
+  orderId: string;
+  product: string;
+  quantity: string;
+  unitPrice: number;
+  total: number;
+  date: Date;
+  status: string;
+}): string {
+  const lines = [
+    `*${mdv2(inv.shopName)}*`,
+    `\u{2705} *فاکتور خرید*`,
+    `\u{25AA} *شماره سفارش:* \`${inv.orderId}\``,
+    `\u{25AA} *محصول:* ${mdv2(inv.product)}`,
+    `\u{25AA} *تعداد / مدت:* ${mdv2(inv.quantity)}`,
+    `\u{25AA} *قیمت واحد:* ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
+    `\u{25AA} *مبلغ نهایی:* \`${inv.total.toLocaleString('fa-IR')}\` *تومان*`,
+    `\u{25AA} *تاریخ:* ${inv.date.toLocaleDateString('fa-IR')}`,
+    `\u{25AA} *وضعیت:* ${inv.status}`,
+  ];
+  return lines.join('\n');
+}
