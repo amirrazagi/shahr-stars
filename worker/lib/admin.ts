@@ -6,8 +6,8 @@
  * because it is the sole gate for the bot's admin commands — it is never shown
  * to other users and never written to the database or logs in plain form.
  *
- * The web admin panel keeps its own password/session auth (see admin/auth.ts);
- * this module covers the Telegram side.
+ * The owner's admin panel lives inside the Telegram bot (see bot/admin-panel.ts);
+ * there is no separate web panel.
  */
 import type { WorkerEnv } from '../types.js';
 

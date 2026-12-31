@@ -12,14 +12,18 @@ export const REPLY_LABELS = {
   support: '📞 پشتیبانی',
   orders: '📦 پیگیری سفارش',
   trust: '❓ چطوری می‌توانم به شما اعتماد کنم؟',
+  adminPanel: '🛠 پنل مدیریت',
 } as const;
 
 /** Persistent keyboard shown under the chat box after /start. */
-export function customerReplyKeyboard(): unknown {
+export function customerReplyKeyboard(isAdmin = false): unknown {
   const b = (text: string, style: 'primary' | 'success' | 'danger') => ({ text, style });
+  // Owner only: full-width red row directly under the purchase button.
+  const adminRow = isAdmin ? [[b(REPLY_LABELS.adminPanel, 'danger')]] : [];
   return {
     keyboard: [
       [b(REPLY_LABELS.buy, 'success')],
+      ...adminRow,
       [b(REPLY_LABELS.topup, 'primary'), b(REPLY_LABELS.account, 'primary')],
       [b(REPLY_LABELS.referral, 'danger')],
       [b(REPLY_LABELS.support, 'primary'), b(REPLY_LABELS.orders, 'primary')],

@@ -21,15 +21,6 @@ compatibility_flags = ["nodejs_compat"]
 type = "Text"
 globs = ["**/*.sql"]
 
-# ── Cron Triggers ──────────────────────────────────────────────────────────
-# Every 5 minutes: refresh the GRAM rate from Nobitex and re-sync Fragment
-# purchase prices for products that have auto-fetch enabled. The interval can
-# also be changed at runtime from the admin panel (stored in D1).
-[triggers]
-crons = [
-  "*/5 * * * *"
-]
-
 # ── Cloudflare D1: primary database ────────────────────────────────────────
 # Database name: shahre-stars  |  ID provided by the project owner.
 [[d1_databases]]
@@ -45,22 +36,12 @@ binding = "CACHE"
 id = "ce2dc54ee2624417adc834081bb807f5"
 preview_id = "ce2dc54ee2624417adc834081bb807f5"
 
-# ── Admin panel static assets ────────────────────────────────────────────────
-# The admin panel is served as static assets. API/webhook routes are handled by
-# the Worker below; every other request falls through to these assets.
-[assets]
-directory = "admin-panel"
-not_found_handling = "single-page-application"
-
 # ── Non-sensitive configuration (safe to keep in Git) ────────────────────────
 # Secrets are NOT stored here. Only safe defaults / feature flags.
 [vars]
 SHOP_NAME = "Shahr Stars"
 SHOP_TAGLINE = "فروشگاه هوشمند خدمات تلگرام"
-# Default Nobitex / Fragment endpoints. Overridable at runtime from admin.
-NOBITEX_BASE_URL = "https://apiv2.nobitex.ir"
-FRAGMENT_BASE_URL = "https://fragment.com"
-# Default gram purchase economics (editable in admin). These are the defaults
-# from the project spec and can be changed by the admin at runtime.
+# Default gram purchase economics (editable in admin). Prices are set manually
+# by the owner; there is no external price feed and no cron job.
 GRAM_MIN_BUY = "1.4"
 GRAM_TRANSFER_FEE = "0.04"

@@ -8,7 +8,7 @@ import { all, first, run } from '../db/d1.js';
 // ── GRAM inventory lots (weighted-average cost) ─────────────────────────────
 
 export interface GramLotInput {
-  purchasedAmount: number;   // grams bought on Nobitex
+  purchasedAmount: number;   // grams bought (manual entry)
   costToman: number;         // total toman spent
   gramPrice: number;         // raw market price at purchase
 }
