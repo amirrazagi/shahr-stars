@@ -142,6 +142,15 @@ async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<
     { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard(), flow: true });
 }
 
+/**
+ * Who receives the order when it is the buyer: their @username, or their name and
+ * Telegram ID when they have no username (so the invoice never shows a placeholder).
+ */
+function buyerRecipient(u: { telegram_id?: number | null; username?: string | null; first_name?: string | null }): string {
+  if (u.username) return `@${u.username}`;
+  return `${u.first_name?.trim() || 'کاربر'} (شناسه: ${u.telegram_id ?? '—'})`;
+}
+
 /** Ask who receives the Stars: the buyer, or a @username typed without the @. */
 async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: number): Promise<void> {
   const state = await getState(env, chatId);
@@ -208,7 +217,7 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
     quantity: qty,
     orderId: order.id,
     total: order.total_price,
-    recipient: order.recipient ?? 'حساب خودتان',
+    recipient: order.recipient ?? buyerRecipient(customer),
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
   });
@@ -400,7 +409,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     quantity: qty,
     orderId: order.id,
     total: order.total_price,
-    recipient: order.recipient ?? 'حساب خودتان',
+    recipient: order.recipient ?? buyerRecipient((await getCustomer(env, chatId as number)) ?? { telegram_id: chatId as number }),
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
   });
@@ -771,7 +780,7 @@ async function handleCallback(
       return;
     }
     state.step = 'confirm';
-    state.recipient = 'self';
+    state.recipient = buyerRecipient({ telegram_id: user.id, username: user.username, first_name: user.first_name });
     await setState(env, chatId, state);
     await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML', flow: true });
     await showStarsInvoice(env, chatId, state);
