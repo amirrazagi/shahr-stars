@@ -85,9 +85,17 @@ async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName: s
     { parse_mode: 'HTML', reply_markup: customerReplyKeyboard(isAdmin) });
 }
 
+/** Intro text above the category menu (bold like every other bot message). */
+const MENU_INTRO = [
+  '🛍 به شهر استارز خوش اومدی!',
+  '✨ بهترین خدمات تلگرام، در دسترس توئه؛ با خریدی سریع، آسان و مطمئن.',
+  '🚀 تحویل آنی سفارشات\n🔒 پرداخت امن و پشتیبانی کامل',
+  '💎 حالا محصول مورد نظرت رو از لیست زیر انتخاب کن و سفارشت رو ثبت کن!',
+].join('\n\n');
+
 async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<void> {
   const cats = await listCategories(env, true);
-  await sendMessage(env, chatId, bold('🛒 دسته‌بندی موردنظر را انتخاب کنید.'),
+  await sendMessage(env, chatId, bold(MENU_INTRO),
     { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
 }
 
