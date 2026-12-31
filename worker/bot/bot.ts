@@ -10,6 +10,7 @@
 import type { Order, Product, WorkerEnv } from '../types.js';
 import { getSettings } from '../config.js';
 import { genId } from '../lib/crypto.js';
+import { isAdminTelegram } from '../lib/admin.js';
 import {
   answerCallbackQuery, editMessageText, formatInvoice, mdv2, sendMessage,
 } from './api.js';
@@ -22,6 +23,8 @@ import {
 } from '../db/queries.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost } from '../pricing/engine.js';
 import { first } from '../db/d1.js';
+import { adminCommandOf, handleAdminCommand, handleAdminCallback } from './admin.js';
+import { notifyOrderStatus } from './notify.js';
 
 interface BotState {
   step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm';
@@ -300,7 +303,17 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
     // message
     const msg = update.message;
     if (msg && msg.text && typeof msg.chat.id === 'number') {
-      await handleText(env, msg.chat.id, msg.text, {
+      const chatId = msg.chat.id;
+      // Admin-only commands: only the owner ID in ADMIN_TELEGRAM_ID may use them.
+      // Everyone else falls through to the normal customer flow below.
+      if (isAdminTelegram(env, msg.from?.id)) {
+        const cmd = adminCommandOf(msg.text);
+        if (cmd) {
+          await handleAdminCommand(env, chatId, msg.text, cmd);
+          return { status: 200, handled: true };
+        }
+      }
+      await handleText(env, chatId, msg.text, {
         id: msg.from.id, username: msg.from.username, first_name: msg.from.first_name,
       });
       return { status: 200, handled: true };
@@ -309,6 +322,15 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
     const cb = update.callback_query;
     if (cb && cb.data) {
       const chatId = cb.message?.chat?.id ?? cb.from.id;
+      if (cb.data.startsWith('adm:')) {
+        if (isAdminTelegram(env, cb.from?.id)) {
+          await handleAdminCallback(env, chatId, cb.message?.message_id ?? 0, cb.data, cb.id);
+        } else {
+          // Not the owner: acknowledge and reveal nothing.
+          await answerCallbackQuery(env, cb.id, '');
+        }
+        return { status: 200, handled: true };
+      }
       await handleCallback(env, chatId, cb.data, cb.id, { id: cb.from.id, username: cb.from.username });
       return { status: 200, handled: true };
     }
@@ -319,15 +341,7 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
   }
 }
 
-/** Notify a user about a status change (used by the admin panel on fulfill). */
-export async function notifyOrderStatus(env: WorkerEnv, order: Order, statusText: string): Promise<void> {
-  if (!order.telegram_id) return;
-  await sendMessage(env, order.telegram_id,
-    `📦 *وضعیت سفارش* ${mdv2(order.id)}\n\n${mdv2(order.product_name ?? 'محصول')}\n${statusText}\nمبلغ: ${Math.round(order.total_price).toLocaleString('fa-IR')} تومان`,
-    { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
-}
-
-export { genId, getEffectiveGramCost };
+export { genId, getEffectiveGramCost, notifyOrderStatus };
 
 interface TelegramUpdate {
   message?: {
@@ -340,7 +354,7 @@ interface TelegramUpdate {
     id: string;
     data?: string;
     from: { id: number; username?: string };
-    message?: { chat: { id: number } };
+    message?: { message_id: number; chat: { id: number } };
   };
 }
 
