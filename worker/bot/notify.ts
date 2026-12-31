@@ -5,12 +5,12 @@
  * paths send the exact same message.
  */
 import type { Order, WorkerEnv } from '../types.js';
-import { mdv2, sendMessage } from './api.js';
-import { bottomMenuKeyboard } from './keyboards.js';
+import { bold, sendMessage } from './api.js';
 
 export async function notifyOrderStatus(env: WorkerEnv, order: Order, statusText: string): Promise<void> {
   if (!order.telegram_id) return;
+  const price = Math.round(order.total_price).toLocaleString('fa-IR');
   await sendMessage(env, order.telegram_id,
-    `📦 *وضعیت سفارش* ${mdv2(order.id)}\n\n${mdv2(order.product_name ?? 'محصول')}\n${mdv2(statusText)}\nمبلغ: ${Math.round(order.total_price).toLocaleString('fa-IR')} تومان`,
-    { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
+    bold(`📦 وضعیت سفارش ${order.id}\n\n${order.product_name ?? 'محصول'}\n${statusText}\nمبلغ: ${price} تومان`),
+    { parse_mode: 'HTML' });
 }

@@ -95,7 +95,17 @@ export function mdv2(text: string): string {
     .replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
 }
 
-/** Build a formatted invoice caption (MarkdownV2). */
+/** Escape text for Telegram HTML parse mode. */
+export function escHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Bold, HTML-escaped text. Customer-facing bot messages are all bold. */
+export function bold(s: string): string {
+  return `<b>${escHtml(s)}</b>`;
+}
+
+/** Build a bold HTML invoice caption. */
 export function formatInvoice(inv: {
   shopName: string;
   orderId: string;
@@ -106,16 +116,15 @@ export function formatInvoice(inv: {
   date: Date;
   status: string;
 }): string {
-  const lines = [
-    `*${mdv2(inv.shopName)}*`,
-    `\u{2705} *فاکتور خرید*`,
-    `\u{25AA} *شماره سفارش:* \`${inv.orderId}\``,
-    `\u{25AA} *محصول:* ${mdv2(inv.product)}`,
-    `\u{25AA} *تعداد / مدت:* ${mdv2(inv.quantity)}`,
-    `\u{25AA} *قیمت واحد:* ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
-    `\u{25AA} *مبلغ نهایی:* \`${inv.total.toLocaleString('fa-IR')}\` *تومان*`,
-    `\u{25AA} *تاریخ:* ${inv.date.toLocaleDateString('fa-IR')}`,
-    `\u{25AA} *وضعیت:* ${inv.status}`,
-  ];
-  return lines.join('\n');
+  return bold([
+    inv.shopName,
+    '✅ فاکتور خرید',
+    `\u{25AA} شماره سفارش: ${inv.orderId}`,
+    `\u{25AA} محصول: ${inv.product}`,
+    `\u{25AA} تعداد / مدت: ${inv.quantity}`,
+    `\u{25AA} قیمت واحد: ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
+    `\u{25AA} مبلغ نهایی: ${inv.total.toLocaleString('fa-IR')} تومان`,
+    `\u{25AA} تاریخ: ${inv.date.toLocaleDateString('fa-IR')}`,
+    `\u{25AA} وضعیت: ${inv.status}`,
+  ].join('\n'));
 }
