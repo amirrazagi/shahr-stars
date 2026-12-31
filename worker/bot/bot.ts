@@ -65,7 +65,7 @@ async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<vo
   const cats = await listCategories(env, true);
   await sendMessage(
     env, chatId,
-    `*${mdv2('Shahr Stars')}*\n${mdv2('فروشگاه هوشمند خدمات تلگرام')}\n\n👈 برای شروع، دسته‌بندی موردنظر را انتخاب کنید.`,
+    `*${mdv2('Shahr Stars')}*\n${mdv2('فروشگاه هوشمند خدمات تلگرام')}\n\n👈 برای شروع، دسته‌بندی موردنظر را انتخاب کنید\\.`,
     { parse_mode: 'MarkdownV2', reply_markup: mainMenuKeyboard(cats) },
   );
 }
@@ -80,12 +80,12 @@ async function showCategory(env: WorkerEnv, chatId: number | string, categoryId:
   }
   const header = `*${mdv2(category?.name ?? 'دسته‌بندی')}*\n\n`;
   if (products.length === 0) {
-    await sendMessage(env, chatId, `${header}📭 در این دسته‌بندی محصولی فعال وجود ندارد.`,
+    await sendMessage(env, chatId, `${header}📭 در این دسته‌بندی محصولی فعال وجود ندارد\\.`,
       { parse_mode: 'MarkdownV2', reply_markup: mainMenuKeyboard(cats) });
     return;
   }
   const listText = products.map((p) => `\u{25AA} ${mdv2(p.name)} — ${Math.round(p.sale_price ?? 0).toLocaleString('fa-IR')} تومان`).join('\n');
-  await sendMessage(env, chatId, `${header}${listText}\n\n👈 محصول موردنظر را انتخاب کنید.`,
+  await sendMessage(env, chatId, `${header}${listText}\n\n👈 محصول موردنظر را انتخاب کنید\\.`,
     { parse_mode: 'MarkdownV2', reply_markup: productKeyboard(products) });
 }
 
@@ -157,7 +157,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
   // Commands
   if (text === '/start' || text === '/menu' || text === '🏠 منوی اصلی') {
     await clearState(env, chatId);
-    await sendMessage(env, chatId, `👋 سلام ${mdv2(user.first_name ?? 'کاربر')}!\nبه *Shahr Stars* خوش آمدید.`,
+    await sendMessage(env, chatId, `👋 سلام ${mdv2(user.first_name ?? 'کاربر')}\\!\nبه *${mdv2('Shahr Stars')}* خوش آمدید\\.`,
       { parse_mode: 'MarkdownV2' });
     await showMainMenu(env, chatId);
     return;
@@ -239,7 +239,7 @@ async function handleCallback(
     const needsRecip = needsRecipient(product);
     await sendMessage(
       env, chatId,
-      `*${mdv2(product.name)}*\n\n${mdv2(product.description ?? '')}\n\n🔢 *تعداد* را وارد کنید${needsRecip ? ' (سپس نام کاربری تحویل)' : ''}.`,
+      `*${mdv2(product.name)}*\n\n${mdv2(product.description ?? '')}\n\n🔢 *تعداد* را وارد کنید${needsRecip ? ' \\(سپس نام کاربری تحویل\\)' : ''}\\.`,
       { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() },
     );
     return;
@@ -252,7 +252,7 @@ async function handleCallback(
     await clearState(env, chatId);
     const settings = await getSettings(env);
     await sendMessage(env, chatId,
-      `✅ *سفارش ثبت شد*\n\n${mdv2(order.product_name ?? 'محصول')} — تعداد: ${order.quantity}\nمبلغ: \`${Math.round(order.total_price).toLocaleString('fa-IR')}\` *تومان*\nشماره سفارش: \`${order.id}\`\n\n💳 برای پرداخت، مبلغ را از طریق کیف پول یا انتقال واریز کنید و از پشتیبانی पुष्टि دریافت کنید. پس از تایید، سفارش تحویل داده می‌شود.`,
+      `✅ *سفارش ثبت شد*\n\n${mdv2(order.product_name ?? 'محصول')} — تعداد: ${mdv2(String(order.quantity))}\nمبلغ: \`${Math.round(order.total_price).toLocaleString('fa-IR')}\` *تومان*\nشماره سفارش: \`${order.id}\`\n\n💳 برای پرداخت، مبلغ را از طریق کیف پول یا انتقال واریز کنید و از پشتیبانی تأیید دریافت کنید\\. پس از تأیید، سفارش تحویل داده می‌شود\\.`,
       { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
     void settings;
     return;
@@ -271,21 +271,21 @@ async function handleCallback(
       await sendMessage(env, chatId, '🧾 شما هیچ سفارشی نداشتید.', { reply_markup: bottomMenuKeyboard() });
       return;
     }
-    const text = orders.map((o) => `\u{25AA} *${mdv2(o.product_name ?? '')}*\n   وضعیت: ${orderStatusText(o)}\n   مبلغ: ${Math.round(o.total_price).toLocaleString('fa-IR')} تومان\n   شماره: \`${o.id}\``).join('\n\n');
+    const text = orders.map((o) => `\u{25AA} *${mdv2(o.product_name ?? '')}*\n   وضعیت: ${mdv2(orderStatusText(o))}\n   مبلغ: ${Math.round(o.total_price).toLocaleString('fa-IR')} تومان\n   شماره: \`${o.id}\``).join('\n\n');
     await sendMessage(env, chatId, `*🧾 سفارش‌های من*\n\n${text}`, { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
     return;
   }
 
   if (data === 'menu:support') {
     await sendMessage(env, chatId,
-      `📞 *پشتیبانی*\n\nبرای کمک با این منوی اصلی پیام دهید یا از طریق دکمه زیر درخواست پشتیبانی دهید. ما در کوتاه‌ترین زمان پاسخ می‌دهیم.`,
+      `📞 *پشتیبانی*\n\nبرای کمک با این منوی اصلی پیام دهید یا از طریق دکمه زیر درخواست پشتیبانی دهید\\. ما در کوتاه‌ترین زمان پاسخ می‌دهیم\\.`,
       { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
     return;
   }
 
   if (data === 'menu:rules') {
     await sendMessage(env, chatId,
-      `📜 *قوانین و راهنما*\n\n\u{25AA} همه قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود.\n\u{25AA} مبلغ سفارش هنگام ثبت نهایی در دیتابیس ذخیره می‌شود.\n\u{25AA} پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود.\n\u{25AA} در صورت هرگونه پرسش، از پشتیبانی استفاده کنید.`,
+      `📜 *قوانین و راهنما*\n\n\u{25AA} همه قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود\\.\n\u{25AA} مبلغ سفارش هنگام ثبت نهایی در دیتابیس ذخیره می‌شود\\.\n\u{25AA} پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود\\.\n\u{25AA} در صورت هرگونه پرسش، از پشتیبانی استفاده کنید\\.`,
       { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
     return;
   }
