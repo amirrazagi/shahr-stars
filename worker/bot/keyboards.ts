@@ -82,15 +82,46 @@ function escapeAttr(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/**
- * Buttons written into the message text (Bot API 10.3 rich message).
- * Each row is a <tg-button-row>; a row with two buttons splits the width.
- */
-export function mainMenuButtonsHtml(categories: Category[]): string {
-  return mainMenuRows(categories).map((row) =>
+/** Buttons written into the message text (Bot API 10.3 rich message), one <tg-button-row> per row. */
+export function richButtonRowsHtml(rows: MenuButton[][]): string {
+  return rows.map((row) =>
     `<tg-button-row>${row.map((b) =>
       `<tg-button type="callback_data" style="${b.style}" data="${escapeAttr(b.data)}">${escapeAttr(b.text)}</tg-button>`,
     ).join('')}</tg-button-row>`).join('');
+}
+
+export function mainMenuButtonsHtml(categories: Category[]): string {
+  return richButtonRowsHtml(mainMenuRows(categories));
+}
+
+/** Preset Stars quantities: the label shown on the button and the amount it selects. */
+export const STARS_QUANTITIES: { label: string; value: number }[] = [
+  { label: '50', value: 50 }, { label: '75', value: 75 }, { label: '100', value: 100 }, { label: '150', value: 150 },
+  { label: '250', value: 250 }, { label: '350', value: 350 }, { label: '500', value: 500 }, { label: '750', value: 750 },
+  { label: '1k', value: 1000 }, { label: '1.5k', value: 1500 }, { label: '2.5k', value: 2500 }, { label: '5k', value: 5000 },
+  { label: '10k', value: 10000 }, { label: '25k', value: 25000 }, { label: '35k', value: 35000 }, { label: '50k', value: 50000 },
+  { label: '100k', value: 100000 }, { label: '150k', value: 150000 }, { label: '500k', value: 500000 },
+  { label: '1m', value: 1000000 }, { label: '5m', value: 5000000 }, { label: '10m', value: 10000000 },
+];
+
+/** Stars quantity buttons: four per row, then a full-width red back button. */
+export function starsQuantityRows(): MenuButton[][] {
+  const rows: MenuButton[][] = [];
+  for (let i = 0; i < STARS_QUANTITIES.length; i += 4) {
+    rows.push(STARS_QUANTITIES.slice(i, i + 4).map((q) => ({
+      text: q.label, data: `stars:qty:${q.value}`, style: 'primary' as const,
+    })));
+  }
+  rows.push([{ text: '↩️ بازگشت', data: 'menu:home', style: 'danger' }]);
+  return rows;
+}
+
+/** Inline-keyboard version of the Stars quantity buttons (fallback). */
+export function starsQuantityKeyboard(): unknown {
+  return {
+    inline_keyboard: starsQuantityRows().map((r) =>
+      r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))),
+  };
 }
 
 export function bottomMenuKeyboard(): unknown {

@@ -21,7 +21,8 @@ import {
 } from './api.js';
 import {
   bottomMenuKeyboard, customerReplyKeyboard, mainMenuButtonsHtml, mainMenuKeyboard,
-  orderStatusText, productKeyboard, REPLY_LABELS,
+  orderStatusText, productKeyboard, REPLY_LABELS, richButtonRowsHtml, starsQuantityKeyboard,
+  starsQuantityRows, STARS_QUANTITIES,
 } from './keyboards.js';
 import {
   createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
@@ -108,24 +109,31 @@ async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<vo
     { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
 }
 
-/** Text sent first when a category opens, keyed by category id. Paragraphs joined by blank lines. */
-const CATEGORY_INTRO: Record<string, string[]> = {
-  cat_stars: [
-    '⭐ وقتشه حسابت رو با استارز شارژ کنی!',
-    '💎 با استارز تلگرام می‌تونی:',
-    '✨ ارسال ری‌اکشن‌های پولی و خاص',
-    '💎 خرید اشتراک تلگرام پرمیوم',
-    '📢 پرداخت هزینه تبلیغات تلگرام',
-    '🛍 خرید گیفت و خدمات درون‌برنامه‌ای',
-    '🚀 خرید آسان، پرداخت امن و تحویل آنی همراه با پشتیبانی کامل!',
-    '📊 حداقل سفارش: ۵۰ استارز',
-    '🔢 تعداد استارز مورد نظرت رو وارد کن:',
-  ],
-};
+/** Intro of the Stars category; each entry is one paragraph. */
+const STARS_INTRO = [
+  '⭐ وقتشه حسابت رو با استارز شارژ کنی!',
+  '💎 با استارز تلگرام می‌تونی:',
+  '✨ ارسال ری‌اکشن‌های پولی و خاص',
+  '💎 خرید اشتراک تلگرام پرمیوم',
+  '📢 پرداخت هزینه تبلیغات تلگرام',
+  '🛍 خرید گیفت و خدمات درون‌برنامه‌ای',
+  '🚀 خرید آسان، پرداخت امن و تحویل آنی همراه با پشتیبانی کامل!',
+  '📊 حداقل سفارش: ۵۰ استارز',
+  '🔢 تعداد استارز مورد نظرت رو وارد کن:',
+];
+
+/** Stars intro with the quantity buttons inside the message (rich message). */
+async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<void> {
+  const introHtml = STARS_INTRO.map((p) => `<p><b>${escHtml(p)}</b></p>`).join('');
+  const sent = await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(starsQuantityRows()));
+  if (sent) return;
+  console.warn('[bot] sendRichMessage rejected; sending inline Stars menu');
+  await sendMessage(env, chatId, bold(STARS_INTRO.join('\n\n')),
+    { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard() });
+}
 
 async function showCategory(env: WorkerEnv, chatId: number | string, categoryId: string): Promise<void> {
-  const intro = CATEGORY_INTRO[categoryId];
-  if (intro) await sendMessage(env, chatId, bold(intro.join('\n\n')), { parse_mode: 'HTML' });
+  if (categoryId === 'cat_stars') await sendStarsIntro(env, chatId);
   const cats = await listCategories(env, true);
   const category = cats.find((c) => c.id === categoryId);
   const products = await listProducts(env, { categoryId, activeOnly: true });
@@ -347,6 +355,24 @@ async function handleCallback(
     state.orderId = undefined;
     await setState(env, chatId, state);
     await showCategory(env, chatId, categoryId);
+    return;
+  }
+
+  if (data.startsWith('stars:qty:')) {
+    const qty = Number(data.slice('stars:qty:'.length));
+    if (!STARS_QUANTITIES.some((q) => q.value === qty)) {
+      await sendMessage(env, chatId, bold('❌ این تعداد معتبر نیست.'), { parse_mode: 'HTML' });
+      return;
+    }
+    const state = await getState(env, chatId);
+    state.step = 'products';
+    state.categoryId = 'cat_stars';
+    state.productId = undefined;
+    state.orderId = undefined;
+    state.quantity = qty;
+    await setState(env, chatId, state);
+    await sendMessage(env, chatId,
+      bold(`✅ تعداد ${qty.toLocaleString('fa-IR')} استارز انتخاب شد.`), { parse_mode: 'HTML' });
     return;
   }
 
