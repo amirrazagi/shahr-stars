@@ -86,7 +86,7 @@ export interface Customer {
 
 // ── Orders ──────────────────────────────────────────────────────────────────
 export type OrderStatus =
-  | 'pending' | 'paid' | 'delivering' | 'delivered' | 'cancelled' | 'rejected';
+  | 'draft' | 'pending' | 'paid' | 'delivering' | 'delivered' | 'cancelled' | 'rejected';
 export type PaymentStatus = 'unpaid' | 'paid';
 export type DeliveryStatus = 'pending' | 'delivering' | 'delivered';
 

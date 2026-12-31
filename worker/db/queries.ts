@@ -166,6 +166,21 @@ export async function creditBalance(env: WorkerEnv, telegramId: number, amount: 
 }
 
 /** Take `amount` from the wallet only if the balance covers it. Returns true when taken. */
+/** Move a draft order to the admin (pending, paid). False if it was not a draft any more. */
+export async function claimDraftOrder(env: WorkerEnv, id: string): Promise<boolean> {
+  const n = await changesOf(env,
+    "UPDATE orders SET status = 'pending', payment_status = 'paid', updated_at = ? WHERE id = ? AND status = 'draft'",
+    now(), id);
+  return n === 1;
+}
+
+/** Undo claimDraftOrder when the wallet debit did not go through. */
+export async function releaseDraftOrder(env: WorkerEnv, id: string): Promise<void> {
+  await run(env,
+    "UPDATE orders SET status = 'draft', payment_status = 'unpaid', updated_at = ? WHERE id = ? AND status = 'pending' AND payment_status = 'paid'",
+    now(), id);
+}
+
 export async function debitIfEnough(env: WorkerEnv, telegramId: number, amount: number): Promise<boolean> {
   const n = await changesOf(env,
     'UPDATE customers SET balance_toman = balance_toman - ?, updated_at = ? WHERE telegram_id = ? AND balance_toman >= ?',
@@ -208,7 +223,7 @@ export async function createOrder(env: WorkerEnv, o: OrderInput): Promise<Order>
       (id, customer_id, telegram_id, category_id, product_id, product_name, quantity,
        unit_price, total_price, cost_toman, status, payment_status, delivery_status,
        recipient, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'unpaid', 'pending', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'unpaid', 'pending', ?, ?, ?)`,
     id, o.customer_id ?? null, o.telegram_id ?? null, o.category_id, o.product_id, o.product_name,
     o.quantity, o.unit_price, o.total_price, o.cost_toman, o.recipient ?? null, ts, ts);
 
@@ -233,7 +248,8 @@ export interface OrderFilter {
 }
 
 export async function listOrders(env: WorkerEnv, f: OrderFilter = {}): Promise<Order[]> {
-  const where: string[] = [];
+  // Drafts (invoice shown, not yet confirmed) are not orders for the admin.
+  const where: string[] = ["status <> 'draft'"];
   const params: unknown[] = [];
   if (f.status) { where.push('status = ?'); params.push(f.status); }
   if (f.payment_status) { where.push('payment_status = ?'); params.push(f.payment_status); }
@@ -262,7 +278,7 @@ export async function updateOrderStatus(
 }
 
 export async function getOrdersByTelegram(env: WorkerEnv, telegramId: number, limit = 20): Promise<Order[]> {
-  return all<Order>(env, 'SELECT * FROM orders WHERE telegram_id = ? ORDER BY created_at DESC LIMIT ?',
+  return all<Order>(env, "SELECT * FROM orders WHERE telegram_id = ? AND status <> 'draft' ORDER BY created_at DESC LIMIT ?",
     telegramId, Math.min(Math.max(limit, 1), 50));
 }
 

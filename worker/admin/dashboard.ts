@@ -29,7 +29,7 @@ export async function buildDashboard(env: WorkerEnv): Promise<DashboardSummary> 
   const pending = await pendingOrderCount(env);
 
   const customers = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM customers');
-  const orders = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM orders');
+  const orders = await first<{ c: number }>(env, "SELECT COUNT(*) AS c FROM orders WHERE status <> 'draft'");
 
   return {
     counts: {

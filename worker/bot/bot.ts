@@ -25,7 +25,7 @@ import {
   starsQuantityRows, STARS_QUANTITIES,
 } from './keyboards.js';
 import {
-  createOrder, debitIfEnough, getBalanceToman, getCustomer, getOrder, getOrdersByTelegram, listCategories,
+  claimDraftOrder, createOrder, debitIfEnough, getBalanceToman, releaseDraftOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
 import { copyMessage } from './api.js';
@@ -38,7 +38,7 @@ import {
 import { invoiceRichHtml } from './invoice.js';
 import { buyerRecipient } from '../lib/recipient.js';
 import { first } from '../db/d1.js';
-import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
+import { adminCommandOf, handleAdminCommand, handleAdminCallback, orderKeyboard, orderText, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
 import { notifyOrderStatus } from './notify.js';
 import { GATE_CHECK_DATA, gateFor } from './gate.js';
@@ -374,7 +374,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
 
   // Lock the order into the DB at invoice time.
   let order = state.orderId ? await getOrder(env, state.orderId) : null;
-  if (!order || order.status !== 'pending') {
+  if (!order || order.status !== 'draft') {
     const customer = await upsertCustomer(env, {
       telegram_id: chatId as number,
       username: undefined,
@@ -533,29 +533,54 @@ async function handleTopupDecision(env: WorkerEnv, adminChatId: number | string,
   }
 }
 
-/** Pay an order from the wallet balance (callback `wpay:<orderId>`). */
-async function payOrderFromWallet(env: WorkerEnv, chatId: number | string, orderId: string): Promise<void> {
-  const order = await getOrder(env, orderId);
-  if (!order || Number(order.telegram_id) !== Number(chatId) || order.status !== 'pending') {
-    await sendMessage(env, chatId, bold('❌ این سفارش از کیف پول قابل پرداخت نیست.'), { parse_mode: 'HTML' });
-    return;
-  }
-  const taken = await debitIfEnough(env, Number(chatId), order.total_price);
-  if (!taken) {
-    const balance = await getBalanceToman(env, Number(chatId));
-    await sendMessage(env, chatId,
-      bold(`❌ موجودی کیف پول کافی نیست.\nموجودی شما: ${fmtToman(balance)}\nمبلغ سفارش: ${fmtToman(order.total_price)}\n\nاز «➕ افزایش موجودی» شارژ کنید.`),
-      { parse_mode: 'HTML' });
-    return;
-  }
-  await updateOrderStatus(env, order.id, { status: 'paid', payment_status: 'paid' });
-  await clearState(env, chatId);
+/** Shortfall message for an order the wallet cannot cover, with a top-up button. */
+async function sendShortfall(env: WorkerEnv, chatId: number | string, total: number, balance: number): Promise<void> {
   await sendMessage(env, chatId,
-    bold(`✅ سفارش از موجودی کیف پول پرداخت شد.\nشماره سفارش: ${order.id}\nمبلغ: ${fmtToman(order.total_price)}`),
+    bold(`⚠️ موجودی کیف پول شما برای این سفارش کافی نیست.\n\nمبلغ سفارش: ${fmtToman(total)}\nموجودی شما: ${fmtToman(balance)}\nمبلغ مورد نیاز برای شارژ: ${fmtToman(total - balance)}\n\nکیف پول را به اندازه‌ی مبلغ مورد نیاز شارژ کنید، سپس دوباره روی «✅ تأیید» همین فاکتور بزنید.`),
+    { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '➕ افزایش موجودی', callback_data: 'menu:topup', style: 'success' }]] } });
+}
+
+/**
+ * The customer confirms an invoice (callbacks `pay:` and `wpay:`). The order goes
+ * to the admin only now. It is paid from the wallet: if the balance covers the
+ * total, the amount is taken and the admin is notified. If not, nothing is sent
+ * to the admin and the customer is told the exact amount to top up.
+ */
+async function confirmOrder(env: WorkerEnv, chatId: number | string, orderId: string): Promise<void> {
+  const order = await getOrder(env, orderId);
+  if (!order || Number(order.telegram_id) !== Number(chatId)) {
+    await sendMessage(env, chatId, bold('❌ سفارش یافت نشد.'), { parse_mode: 'HTML' });
+    return;
+  }
+  if (order.status !== 'draft') {
+    await sendMessage(env, chatId, bold(`ℹ️ این سفارش قبلاً ثبت شده است.\nشماره سفارش: ${order.id}`), { parse_mode: 'HTML' });
+    return;
+  }
+  const total = order.total_price;
+  const balance = await getBalanceToman(env, Number(chatId));
+  if (balance < total) {
+    await sendShortfall(env, chatId, total, balance);
+    return;
+  }
+  // Claim first, so a double tap cannot submit or charge the order twice.
+  if (!(await claimDraftOrder(env, order.id))) {
+    await sendMessage(env, chatId, bold(`ℹ️ این سفارش قبلاً ثبت شده است.\nشماره سفارش: ${order.id}`), { parse_mode: 'HTML' });
+    return;
+  }
+  if (!(await debitIfEnough(env, Number(chatId), total))) {
+    await releaseDraftOrder(env, order.id);
+    await sendShortfall(env, chatId, total, await getBalanceToman(env, Number(chatId)));
+    return;
+  }
+  await clearState(env, chatId);
+  const fresh = (await getOrder(env, order.id)) ?? order;
+  await sendMessage(env, chatId,
+    bold(`✅ سفارش ثبت شد\n${fresh.product_name ?? 'محصول'} — تعداد: ${fresh.quantity}\nمبلغ: ${fmtToman(fresh.total_price)} (از موجودی کیف پول کسر شد)\nشماره سفارش: ${fresh.id}\n\nسفارش به مدیر ارسال شد و پس از تحویل به شما اطلاع داده می‌شود.`),
     { parse_mode: 'HTML' });
   const admin = adminTelegramId(env);
   if (admin !== null) {
-    await sendMessage(env, admin, bold(`💰 سفارش ${order.id} از کیف پول پرداخت شد (${fmtToman(order.total_price)}).`), { parse_mode: 'HTML' });
+    await sendMessage(env, admin, `🆕 سفارش جدید ثبت شد (پرداخت از کیف پول)\n\n${await orderText(env, fresh)}`,
+      { parse_mode: 'HTML', reply_markup: orderKeyboard(fresh) });
   }
 }
 
@@ -803,7 +828,7 @@ async function handleCallback(
   }
 
   if (data.startsWith('wpay:')) {
-    await payOrderFromWallet(env, chatId, data.slice(5));
+    await confirmOrder(env, chatId, data.slice(5));
     return;
   }
 
@@ -813,13 +838,7 @@ async function handleCallback(
   }
 
   if (data.startsWith('pay:')) {
-    const orderId = data.slice(4);
-    const order = await getOrder(env, orderId);
-    if (!order) { await sendMessage(env, chatId, bold('❌ سفارش یافت نشد.'), { parse_mode: 'HTML' }); return; }
-    await clearState(env, chatId);
-    await sendMessage(env, chatId,
-      bold(`✅ سفارش ثبت شد\n${order.product_name ?? 'محصول'} — تعداد: ${order.quantity}\nمبلغ: ${fmtToman(order.total_price)}\nشماره سفارش: ${order.id}\n\n💳 برای پرداخت، مبلغ را از طریق کیف پول یا انتقال واریز کنید و از پشتیبانی تأیید دریافت کنید. پس از تأیید، سفارش تحویل داده می‌شود.`),
-      { parse_mode: 'HTML' });
+    await confirmOrder(env, chatId, data.slice(4));
     return;
   }
 
