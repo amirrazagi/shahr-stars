@@ -142,9 +142,16 @@ async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: 
   state.quantity = qty;
   state.recipient = undefined;
   await setState(env, chatId, state);
+  const rows = [
+    [{ text: 'برای خودم', data: 'stars:recipient:self', style: 'primary' as const }],
+    [{ text: '↩️ بازگشت', data: 'cat:cat_stars', style: 'danger' as const }],
+  ];
+  const introHtml = STARS_RECIPIENT_TEXT.map((p) => `<p><b>${escHtml(p)}</b></p>`).join('');
+  if (await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(rows))) return;
+  console.warn('[bot] sendRichMessage rejected; sending inline recipient menu');
   await sendMessage(env, chatId, bold(STARS_RECIPIENT_TEXT.join('\n\n')), {
     parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: [[{ text: 'برای خودم', callback_data: 'stars:recipient:self', style: 'primary' }]] },
+    reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))) },
   });
 }
 
