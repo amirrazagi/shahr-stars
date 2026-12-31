@@ -24,12 +24,63 @@ async function call<T = unknown>(env: WorkerEnv, method: string, body: unknown):
   return null;
 }
 
+interface InlineButton { text: string; callback_data?: string; url?: string; style?: string }
+
+/** Rows of an inline keyboard (empty rows dropped). */
+function inlineRowsOf(markup: unknown): InlineButton[][] {
+  const rows = (markup as { inline_keyboard?: unknown } | null | undefined)?.inline_keyboard;
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((r): r is InlineButton[] => Array.isArray(r) && r.length > 0);
+}
+
+const attrEsc = (s: string): string => escHtml(s).replace(/\"/g, '&quot;');
+
+function richButtonHtml(b: InlineButton): string {
+  const style = b.style ? ` style="${attrEsc(b.style)}"` : '';
+  if (b.url) return `<tg-button type="url"${style} url="${attrEsc(b.url)}">${escHtml(b.text)}</tg-button>`;
+  return `<tg-button type="callback_data"${style} data="${attrEsc(b.callback_data ?? '')}">${escHtml(b.text)}</tg-button>`;
+}
+
+/** An inline keyboard written as rich-message buttons: one <tg-button-row> per row. */
+export function inlineButtonsHtml(markup: unknown): string {
+  return inlineRowsOf(markup)
+    .map((row) => `<tg-button-row>${row.map(richButtonHtml).join('')}</tg-button-row>`)
+    .join('');
+}
+
+/**
+ * Body (already HTML) followed by the buttons, as one rich message. Returns null
+ * when there are no inline buttons, so the caller sends a classic message.
+ * Line breaks become <br>, since rich HTML ignores raw newlines.
+ */
+function richWithButtons(bodyHtml: string, markup: unknown): string | null {
+  const buttons = inlineButtonsHtml(markup);
+  if (!buttons) return null;
+  return `<p>${bodyHtml.split('\n').join('<br>')}</p>${buttons}`;
+}
+
+/**
+ * Every inline keyboard is shown inside the message text (rich message). Reply
+ * keyboards (the bottom menu, the phone request) are not inline and stay as they are.
+ */
 export async function sendMessage(
   env: WorkerEnv,
   chatId: number | string,
   text: string,
   options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean; flow?: boolean } = {},
 ): Promise<boolean> {
+  if (options.parse_mode === 'HTML' || options.parse_mode === undefined) {
+    const body = options.parse_mode === 'HTML' ? boldHtml(text) : escHtml(text);
+    const html = richWithButtons(body, options.reply_markup);
+    if (html) {
+      const r = await call(env, 'sendRichMessage', { chat_id: chatId, rich_message: { html } });
+      if (r) {
+        if (options.flow) await trackFlowMessage(env, chatId, messageIdOf(r));
+        return true;
+      }
+      console.warn('[bot] rich message with buttons rejected; sending classic message');
+    }
+  }
   const payload = {
     chat_id: chatId,
     text: options.parse_mode === 'HTML' ? boldHtml(text) : text,
@@ -129,6 +180,15 @@ export async function editMessageText(
   text: string,
   options: { parse_mode?: string; reply_markup?: unknown } = {},
 ): Promise<boolean> {
+  if (options.parse_mode === 'HTML' || options.parse_mode === undefined) {
+    const body = options.parse_mode === 'HTML' ? boldHtml(text) : escHtml(text);
+    const html = richWithButtons(body, options.reply_markup);
+    if (html) {
+      const r = await call(env, 'editMessageText', { chat_id: chatId, message_id: messageId, rich_message: { html } });
+      if (r) return true;
+      console.warn('[bot] rich message edit with buttons rejected; editing classic message');
+    }
+  }
   const r = await call(env, 'editMessageText', {
     chat_id: chatId, message_id: messageId,
     text: options.parse_mode === 'HTML' ? boldHtml(text) : text,

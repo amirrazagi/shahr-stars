@@ -36,6 +36,7 @@ import {
   approveTopup, createTopupRequest, DAILY_TOPUP_LIMIT_TOMAN, getTopup, rejectTopup, remainingTopupToday,
 } from '../lib/topup-limit.js';
 import { invoiceRichHtml } from './invoice.js';
+import { buyerRecipient } from '../lib/recipient.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -208,7 +209,7 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
     quantity: qty,
     orderId: order.id,
     total: order.total_price,
-    recipient: order.recipient ?? 'حساب خودتان',
+    recipient: order.recipient ?? buyerRecipient(customer),
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
   });
@@ -400,7 +401,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     quantity: qty,
     orderId: order.id,
     total: order.total_price,
-    recipient: order.recipient ?? 'حساب خودتان',
+    recipient: order.recipient ?? buyerRecipient((await getCustomer(env, chatId as number)) ?? { telegram_id: chatId as number }),
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
   });
@@ -771,7 +772,7 @@ async function handleCallback(
       return;
     }
     state.step = 'confirm';
-    state.recipient = 'self';
+    state.recipient = buyerRecipient({ telegram_id: user.id, username: user.username, first_name: user.first_name });
     await setState(env, chatId, state);
     await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML', flow: true });
     await showStarsInvoice(env, chatId, state);

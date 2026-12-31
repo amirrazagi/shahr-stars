@@ -4,6 +4,7 @@
 import type { WorkerEnv } from '../types.js';
 import { genId } from '../lib/crypto.js';
 import { all, first, run } from '../db/d1.js';
+import { orderRecipientLabel } from '../lib/recipient.js';
 
 // ── Transactions ──────────────────────────────────────────────────────────────
 
@@ -132,6 +133,10 @@ export async function exportOrdersCsv(env: WorkerEnv, limit = 1000): Promise<str
   ];
   const lines = [header.join(',')];
   for (const r of rows) {
+    r.recipient = await orderRecipientLabel(env, {
+      telegram_id: (r.telegram_id as number | null) ?? null,
+      recipient: (r.recipient as string | null) ?? null,
+    });
     lines.push(header.map((h) => escapeCsv(r[h])).join(','));
   }
   return lines.join('\n');

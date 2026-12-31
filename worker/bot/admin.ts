@@ -27,6 +27,7 @@ import { recordTransaction } from '../pricing/accounting.js';
 import { editMessageText, sendMessage } from './api.js';
 import { notifyOrderStatus } from './notify.js';
 import { orderStatusText } from './keyboards.js';
+import { orderRecipientLabel } from '../lib/recipient.js';
 
 const ADMIN_COMMANDS = new Set([
   '/admin', '/stats', '/orders', '/pending', '/customers', '/logs', '/adminhelp',
@@ -139,8 +140,9 @@ export async function ordersText(env: WorkerEnv, title: string, status?: string)
   return { text: lines.join('\n').trimEnd(), orders };
 }
 
-export async function orderText(_env: WorkerEnv, o: Order): Promise<string> {
+export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
   const profit = (o.total_price ?? 0) - (o.cost_toman ?? 0);
+  const recipient = await orderRecipientLabel(env, o);
   return [
     `<b>🧾 سفارش #${h(o.id)}</b>`,
     '',
@@ -149,7 +151,7 @@ export async function orderText(_env: WorkerEnv, o: Order): Promise<string> {
     `قیمت واحد: <code>${fmt(o.unit_price)}</code> تومان`,
     `مبلغ کل: <code>${fmt(o.total_price)}</code> تومان`,
     `هزینه: <code>${fmt(o.cost_toman)}</code> تومان — سود: <code>${fmt(profit)}</code> تومان`,
-    `گیرنده: ${h(o.recipient ?? '—')}`,
+    `گیرنده: ${h(recipient)}`,
     `مشتری: <code>${o.telegram_id ?? '—'}</code>`,
     `وضعیت: ${h(orderStatusText(o))}`,
     `پرداخت: ${h(o.payment_status)} — تحویل: ${h(o.delivery_status)}`,
