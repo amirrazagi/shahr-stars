@@ -31,7 +31,8 @@ export async function sendMessage(
   options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean } = {},
 ): Promise<boolean> {
   const payload = {
-    chat_id: chatId, text,
+    chat_id: chatId,
+    text: options.parse_mode === 'HTML' ? boldHtml(text) : text,
     parse_mode: options.parse_mode,
     reply_markup: options.reply_markup,
     disable_web_page_preview: options.disable_web_page_preview ?? true,
@@ -60,7 +61,10 @@ export async function sendDocument(
 ): Promise<boolean> {
   const form = new FormData();
   form.append('chat_id', String(chatId));
-  if (caption) form.append('caption', caption);
+  if (caption) {
+    form.append('caption', boldHtml(escHtml(caption)));
+    form.append('parse_mode', 'HTML');
+  }
   form.append('document', new Blob(['\uFEFF' + content], { type: 'text/csv' }), filename);
   const data = await fetchJson(`${API}/bot${token(env)}/sendDocument`, { method: 'POST', body: form }, 20000);
   return !!(data && typeof data === 'object' && (data as { ok?: boolean }).ok);
@@ -78,7 +82,8 @@ export async function editMessageText(
   options: { parse_mode?: string; reply_markup?: unknown } = {},
 ): Promise<boolean> {
   const r = await call(env, 'editMessageText', {
-    chat_id: chatId, message_id: messageId, text,
+    chat_id: chatId, message_id: messageId,
+    text: options.parse_mode === 'HTML' ? boldHtml(text) : text,
     parse_mode: options.parse_mode, reply_markup: options.reply_markup,
   });
   return !!r;
@@ -119,6 +124,15 @@ export function escHtml(s: string): string {
 /** Bold, HTML-escaped text. Customer-facing bot messages are all bold. */
 export function bold(s: string): string {
   return `<b>${escHtml(s)}</b>`;
+}
+
+/**
+ * Make a whole HTML message bold. Inner <b> tags are removed first so the
+ * result never nests bold inside bold. Other tags (code, a) are kept.
+ */
+export function boldHtml(html: string): string {
+  const inner = html.replace(/<\/?b>/g, '');
+  return inner.trim() ? `<b>${inner}</b>` : inner;
 }
 
 /** Build a bold HTML invoice caption. */
