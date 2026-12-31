@@ -12,7 +12,6 @@
  */
 import type { WorkerEnv } from './types.js';
 import { ensureAdminCredential } from './admin/auth.js';
-import { ensureSchema } from './db/schema.js';
 import { handleAdminApi } from './admin/api.js';
 import { handleTelegramWebhook } from './webhook/telegram.js';
 import { fetchGramRate, storeGramRate } from './pricing/gram.js';
@@ -27,8 +26,6 @@ export interface WorkerExports {
 
 export default {
   async fetch(req: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
-    // Create the D1 schema on first use (no manual migration needed).
-    await ensureSchema(env).catch((err) => console.error('[schema] setup failed', err));
     // Ensure the admin credential exists (idempotent; one cheap SELECT).
     await ensureAdminCredential(env).catch(() => undefined);
 
@@ -88,7 +85,6 @@ export default {
   },
 
   async scheduled(event: ScheduledEvent, env: WorkerEnv, ctx: ExecutionContext): Promise<void> {
-    await ensureSchema(env).catch((err) => console.error('[schema] setup failed', err));
     // 1) Refresh the GRAM rate from Nobitex.
     try {
       const fetched = await fetchGramRate(env);

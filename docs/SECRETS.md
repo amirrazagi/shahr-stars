@@ -8,8 +8,7 @@
 |------------|--------|--------|
 | `TELEGRAM_BOT_TOKEN` | توکن ربات تلگرام از @BotFather | ✅ |
 | `TELEGRAM_WEBHOOK_SECRET` | سرّ اعتبارسنجی webhook (مقدار تصادفی) | ✅ |
-| `ADMIN_TELEGRAM_ID` | آیدی عددی تلگرام **مدیر تنها** (دستورهای مدیریتی ربات فقط برای این آیدی) | ✅ (برای دستورهای ربات) |
-| `ADMIN_BOOTSTRAP_PASSWORD` | رمز عبور اولیه مدیر (برای پنل وب) | ✅ |
+| `ADMIN_BOOTSTRAP_PASSWORD` | رمز عبور اولیه مدیر | ✅ |
 | `ADMIN_API_TOKEN` | (اختیاری) توکن ثابت برای API پنل | — |
 
 ## نحوه افزودن Secrets
@@ -21,24 +20,8 @@ wrangler secret put TELEGRAM_BOT_TOKEN
 # از شما خواسته می‌شود مقدار را وارد کنید (مقدارซ่อน می‌شود)
 
 wrangler secret put TELEGRAM_WEBHOOK_SECRET
-wrangler secret put ADMIN_TELEGRAM_ID
 wrangler secret put ADMIN_BOOTSTRAP_PASSWORD
 ```
-
-## مدیر تنها (تک‌نفر)
-
-فروشگاه فقط **یک مدیر** دارد: همان شخصی که آیدی عددی تلگرامش در سکرت
-`ADMIN_TELEGRAM_ID` ثبت شده است. دستورهای مدیریتی داخل ربات — مثل `/admin`،
-`/orders`، `/pending`، `/gram`، `/setgram`، `/fragment` و `/logs` — **فقط** برای
-این آیدی کار می‌کنند. بقیهٔ کاربران هیچ دسترسی‌ای ندارند و پیام مدیریتی هم
-دریافت نمی‌کنند.
-
-- آیدی عددی خود را با پیام دادن به `@userinfobot` یا `@getidsbot` بگیرید.
-- آیدی را فقط در Cloudflare به‌عنوان Secret بگذارید؛ در کد، لاگ یا پنل وب
-  نمایش داده نمی‌شود.
-- در `admin_logs`، اقدامات انجام‌شده از تلگرام با برچسب `tg:<آیدی>` ثبت می‌شوند.
-- پنل وب (رمز عبور + session) دست‌نخورده باقی می‌ماند؛ این سکرت مخصوص دستورهای
-  ربات است.
 
 ##生成 رمزهای تصادفی
 

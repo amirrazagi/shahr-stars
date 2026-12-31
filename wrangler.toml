@@ -2,8 +2,7 @@
 # Shahr Stars — Cloudflare Workers configuration
 # ────────────────────────────────────────────────────────────────────────────
 # Deploy:   npm run deploy        (requires Cloudflare auth via `wrangler login`)
-# Database: schema is created automatically on first use (worker/db/schema.ts).
-#           `npm run db:migrate:remote` is still available as a manual alternative.
+# Database: npm run db:migrate:remote   (applies migrations/0001_init.sql to D1)
 #
 # All SECRETS (bot token, webhook secret, admin password) are stored ONLY as
 # Cloudflare Secrets (`wrangler secret put <NAME>`). They are NEVER written to
@@ -14,12 +13,6 @@ name = "shahr-stars"
 main = "worker/index.ts"
 compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
-
-# Bundle migrations/*.sql as text so the Worker can create the D1 schema
-# automatically on first use (see worker/db/schema.ts).
-[[rules]]
-type = "Text"
-globs = ["**/*.sql"]
 
 # ── Cron Triggers ──────────────────────────────────────────────────────────
 # Every 5 minutes: refresh the GRAM rate from Nobitex and re-sync Fragment

@@ -30,23 +30,12 @@ export async function sendMessage(
   text: string,
   options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean } = {},
 ): Promise<boolean> {
-  const payload = {
+  const r = await call(env, 'sendMessage', {
     chat_id: chatId, text,
     parse_mode: options.parse_mode,
     reply_markup: options.reply_markup,
     disable_web_page_preview: options.disable_web_page_preview ?? true,
-  };
-  let r = await call(env, 'sendMessage', payload);
-  if (!r && options.parse_mode === 'MarkdownV2') {
-    // Telegram rejects malformed MarkdownV2 (an unescaped . ! ( ) etc.) and the
-    // customer would get nothing. Resend once as plain text so they still see it.
-    console.warn('[bot] MarkdownV2 rejected; resending as plain text');
-    r = await call(env, 'sendMessage', {
-      ...payload,
-      text: text.replace(/\\(.)/g, '$1').replace(/[*`]/g, ''),
-      parse_mode: undefined,
-    });
-  }
+  });
   return !!r;
 }
 
@@ -95,17 +84,7 @@ export function mdv2(text: string): string {
     .replace(/([_*\[\]()~`>#+\-=|{}.!\\])/g, '\\$1');
 }
 
-/** Escape text for Telegram HTML parse mode. */
-export function escHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/** Bold, HTML-escaped text. Customer-facing bot messages are all bold. */
-export function bold(s: string): string {
-  return `<b>${escHtml(s)}</b>`;
-}
-
-/** Build a bold HTML invoice caption. */
+/** Build a formatted invoice caption (MarkdownV2). */
 export function formatInvoice(inv: {
   shopName: string;
   orderId: string;
@@ -116,15 +95,16 @@ export function formatInvoice(inv: {
   date: Date;
   status: string;
 }): string {
-  return bold([
-    inv.shopName,
-    '✅ فاکتور خرید',
-    `\u{25AA} شماره سفارش: ${inv.orderId}`,
-    `\u{25AA} محصول: ${inv.product}`,
-    `\u{25AA} تعداد / مدت: ${inv.quantity}`,
-    `\u{25AA} قیمت واحد: ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
-    `\u{25AA} مبلغ نهایی: ${inv.total.toLocaleString('fa-IR')} تومان`,
-    `\u{25AA} تاریخ: ${inv.date.toLocaleDateString('fa-IR')}`,
-    `\u{25AA} وضعیت: ${inv.status}`,
-  ].join('\n'));
+  const lines = [
+    `*${mdv2(inv.shopName)}*`,
+    `\u{2705} *فاکتور خرید*`,
+    `\u{25AA} *شماره سفارش:* \`${inv.orderId}\``,
+    `\u{25AA} *محصول:* ${mdv2(inv.product)}`,
+    `\u{25AA} *تعداد / مدت:* ${mdv2(inv.quantity)}`,
+    `\u{25AA} *قیمت واحد:* ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
+    `\u{25AA} *مبلغ نهایی:* \`${inv.total.toLocaleString('fa-IR')}\` *تومان*`,
+    `\u{25AA} *تاریخ:* ${inv.date.toLocaleDateString('fa-IR')}`,
+    `\u{25AA} *وضعیت:* ${inv.status}`,
+  ];
+  return lines.join('\n');
 }

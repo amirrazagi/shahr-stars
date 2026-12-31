@@ -26,7 +26,7 @@ import { getEffectiveGramCost, computeProductPricing } from '../pricing/engine.j
 import {
   recordTransaction, getAccountingSummary, listTransactions, exportTransactionsCsv, exportOrdersCsv, addGramLot,
 } from '../pricing/accounting.js';
-import { buildDashboard } from './dashboard.js';
+import { first } from '../db/d1.js';
 import { notifyOrderStatus } from '../bot/bot.js';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -380,6 +380,56 @@ export async function handleAdminApi(env: WorkerEnv, req: Request, url: URL): Pr
     console.error('[admin] error', err);
     return fail('خطای سرور', 'server_error', 500);
   }
+}
+
+async function buildDashboard(env: WorkerEnv): Promise<unknown> {
+  const settings = await getSettings(env);
+  const gram = await getEffectiveGramCost(env);
+  const current = await getCurrentGramRate(env);
+  const summary = await getAccountingSummary(env, 90);
+  const pending = await pendingOrderCount(env);
+
+  const fragRows = await listFragmentPrices(env);
+  const fragValid = fragRows.filter((f) => f.is_valid).length;
+  const fragErrors = fragRows.filter((f) => f.last_error).length;
+  const fragLastCheck = fragRows.reduce((m, f) => Math.max(m, f.last_checked ?? 0), 0);
+
+  const customers = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM customers');
+  const orders = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM orders');
+
+  return {
+    gram: {
+      current_price: current?.price_toman ?? 0,
+      previous_price: current?.previous_price ?? null,
+      last_updated: current?.last_updated ?? null,
+      status: current?.status ?? 'error',
+      source: current?.source ?? 'none',
+      is_valid: current?.is_valid ?? false,
+      effective_cost_per_gram: gram.effective_cost_per_gram,
+      weighted_avg_cost_per_gram: gram.weighted_avg_cost_per_gram,
+      min_buy: gram.min_buy,
+      transfer_fee: gram.transfer_fee,
+      received: gram.received,
+    },
+    fragment: {
+      total: fragRows.length,
+      valid: fragValid,
+      errors: fragErrors,
+      last_checked: fragLastCheck,
+    },
+    counts: {
+      customers: customers?.c ?? 0,
+      orders: orders?.c ?? 0,
+      pending_orders: pending,
+    },
+    finance: {
+      total_sales: summary.total_sales,
+      total_cost: summary.total_service_cost,
+      gross_profit: summary.total_profit,
+      net_profit: summary.total_profit - summary.total_transfer_cost,
+    },
+    shop: settings,
+  };
 }
 
 export { normalizeUsername };
