@@ -149,6 +149,11 @@ export async function upsertCustomer(
   return (await first<Customer>(env, 'SELECT * FROM customers WHERE telegram_id = ?', c.telegram_id))!;
 }
 
+/** Store the customer's verified phone number (E.164, e.g. +4915112345678). */
+export async function setCustomerPhone(env: WorkerEnv, telegramId: number, phone: string): Promise<void> {
+  await run(env, 'UPDATE customers SET phone = ?, updated_at = ? WHERE telegram_id = ?', phone, now(), telegramId);
+}
+
 export async function getCustomer(env: WorkerEnv, telegramId: number): Promise<Customer | null> {
   return first<Customer>(env, 'SELECT * FROM customers WHERE telegram_id = ?', telegramId);
 }

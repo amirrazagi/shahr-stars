@@ -11,6 +11,7 @@
 import type { WorkerEnv } from '../types.js';
 import schemaSql from '../../migrations/0001_init.sql';
 import menuSql from '../../migrations/0002_menu_categories.sql';
+import walletSql from '../../migrations/0003_wallet_topups.sql';
 
 /** Every table the schema creates; used to detect a complete setup. */
 const TABLES = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
@@ -59,22 +60,26 @@ async function applySchema(env: WorkerEnv): Promise<void> {
     console.log(`[schema] applied ${statements.length} statements`);
   }
 
-  await applyMenuV2(env);
+  await applyOnceMigrations(env);
 }
 
 /**
- * One-time menu data change (migrations/0002). Guarded by a marker row in
- * `settings`, so an admin's later edits to categories are never overwritten.
+ * One-time migrations. Each is guarded by a marker row in `settings` (written
+ * by the file itself), so later admin edits are never overwritten.
  */
-const MENU_V2_MARKER = 'menu_v2_applied';
+const ONCE_MIGRATIONS = [
+  { name: 'menu v2', marker: 'menu_v2_applied', sql: menuSql },
+  { name: 'wallet v3', marker: 'wallet_v3_applied', sql: walletSql },
+];
 
-async function applyMenuV2(env: WorkerEnv): Promise<void> {
-  const done = await env.DB.prepare('SELECT value FROM settings WHERE key = ?')
-    .bind(MENU_V2_MARKER).first();
-  if (done) return;
-  const statements = splitSql(menuSql).map((s) => env.DB.prepare(s));
-  await env.DB.batch(statements);
-  console.log(`[schema] menu v2 applied (${statements.length} statements)`);
+async function applyOnceMigrations(env: WorkerEnv): Promise<void> {
+  for (const m of ONCE_MIGRATIONS) {
+    const done = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(m.marker).first();
+    if (done) continue;
+    const statements = splitSql(m.sql).map((s) => env.DB.prepare(s));
+    await env.DB.batch(statements);
+    console.log(`[schema] ${m.name} applied (${statements.length} statements)`);
+  }
 }
 
 /** Idempotent; runs at most once per isolate (retries if it failed). */
