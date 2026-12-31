@@ -188,7 +188,12 @@ function parseAmount(text: string): number | null {
 }
 
 async function showCategory(env: WorkerEnv, chatId: number | string, categoryId: string): Promise<void> {
-  if (categoryId === 'cat_stars') await sendStarsIntro(env, chatId);
+  // Stars has its own screen (quantity buttons). Sending a product list after it
+  // would replace the intro, because purchase-flow messages delete the previous one.
+  if (categoryId === 'cat_stars') {
+    await sendStarsIntro(env, chatId);
+    return;
+  }
   const cats = await listCategories(env, true);
   const category = cats.find((c) => c.id === categoryId);
   const products = await listProducts(env, { categoryId, activeOnly: true });
