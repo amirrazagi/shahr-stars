@@ -41,6 +41,9 @@ interface BotState {
   orderId?: string;
 }
 
+const SUPPORT_URL = 'https://t.me/ShahrStars_Support';
+const TRUST_URL = 'https://t.me/ShahrStars_rezayat';
+
 const stateKey = (chatId: number | string) => `bot:state:${chatId}`;
 
 async function getState(env: WorkerEnv, chatId: number | string): Promise<BotState> {
@@ -186,10 +189,15 @@ async function sendOrders(env: WorkerEnv, chatId: number | string, telegramId: n
   await sendMessage(env, chatId, `${bold('🧾 سفارش‌های من')}\n\n${text}`, { parse_mode: 'HTML' });
 }
 
+/** Inline button that opens an external Telegram chat. */
+function linkKeyboard(text: string, url: string): unknown {
+  return { inline_keyboard: [[{ text, url }]] };
+}
+
 async function sendSupport(env: WorkerEnv, chatId: number | string): Promise<void> {
   await sendMessage(env, chatId,
-    bold('📞 پشتیبانی\nبرای کمک، همین‌جا پیام بدهید. ما در کوتاه‌ترین زمان پاسخ می‌دهیم.'),
-    { parse_mode: 'HTML' });
+    bold('📞 پشتیبانی\nبرای کمک، روی دکمهٔ زیر بزنید و پیام بدهید. ما در کوتاه‌ترین زمان پاسخ می‌دهیم.'),
+    { parse_mode: 'HTML', reply_markup: linkKeyboard('📞 گفتگو با پشتیبانی', SUPPORT_URL) });
 }
 
 async function sendRules(env: WorkerEnv, chatId: number | string): Promise<void> {
@@ -200,8 +208,8 @@ async function sendRules(env: WorkerEnv, chatId: number | string): Promise<void>
 
 async function sendTrust(env: WorkerEnv, chatId: number | string): Promise<void> {
   await sendMessage(env, chatId,
-    bold('❓ چطوری می‌توانم به شما اعتماد کنم؟\n▪️ قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود و در لحظهٔ ثبت سفارش قفل می‌شود.\n▪️ هر سفارش شمارهٔ مشخص دارد و وضعیتش در «پیگیری سفارش» دیده می‌شود.\n▪️ در هر مرحله می‌توانید از پشتیبانی کمک بگیرید.'),
-    { parse_mode: 'HTML' });
+    bold('❓ چطوری می‌توانم به شما اعتماد کنم؟\n▪️ قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود و در لحظهٔ ثبت سفارش قفل می‌شود.\n▪️ هر سفارش شمارهٔ مشخص دارد و وضعیتش در «پیگیری سفارش» دیده می‌شود.\n▪️ برای گفتگو مستقیم، روی دکمهٔ زیر بزنید.'),
+    { parse_mode: 'HTML', reply_markup: linkKeyboard('💬 گفتگو', TRUST_URL) });
 }
 
 async function sendComingSoon(env: WorkerEnv, chatId: number | string): Promise<void> {
