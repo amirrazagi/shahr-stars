@@ -30,7 +30,7 @@ import {
 } from '../db/queries.js';
 import { copyMessage } from './api.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost, starsTotal } from '../pricing/engine.js';
-import { getStarsUnitPrice } from '../config.js';
+import { getStarsUnitCost, getStarsUnitPrice } from '../config.js';
 import { adminTelegramId } from '../lib/admin.js';
 import {
   approveTopup, createTopupRequest, DAILY_TOPUP_LIMIT_TOMAN, getTopup, rejectTopup, remainingTopupToday,
@@ -170,11 +170,72 @@ async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: 
   });
 }
 
-/** Price line for a Stars quantity: unit price, total, or a notice if the admin has not set it. */
-async function starsPriceText(env: WorkerEnv, qty: number): Promise<string> {
+/**
+ * Stars invoice after the recipient is chosen. Creates the order (price and cost
+ * locked from the admin's settings) and shows the invoice table.
+ */
+async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: BotState): Promise<void> {
+  const qty = state.quantity ?? 0;
   const unit = await getStarsUnitPrice(env);
-  if (unit <= 0) return bold('⏳ قیمت استارز هنوز توسط مدیر تعیین نشده است.');
-  return bold(`🧾 تعداد: ${qty.toLocaleString('fa-IR')} استارز\n💰 قیمت هر استارز: ${fmtToman(unit)}\n💳 قیمت کل: ${fmtToman(starsTotal(unit, qty))}`);
+  if (unit <= 0 || qty <= 0) {
+    await sendMessage(env, chatId, bold('⏳ قیمت استارز هنوز توسط مدیر تعیین نشده است.'), { parse_mode: 'HTML', flow: true });
+    return;
+  }
+  const unitCost = await getStarsUnitCost(env);
+  if (unitCost <= 0) {
+    await sendMessage(env, chatId, bold('⏳ هزینه خرید استارز هنوز تنظیم نشده است. لطفاً بعداً دوباره امتحان کنید.'), { parse_mode: 'HTML', flow: true });
+    return;
+  }
+  const customer = await upsertCustomer(env, { telegram_id: chatId as number, username: undefined });
+  const order = await createOrder(env, {
+    customer_id: customer.id,
+    telegram_id: chatId as number,
+    category_id: 'cat_stars',
+    product_id: null,
+    product_name: 'استارز تلگرام',
+    quantity: qty,
+    unit_price: unit,
+    total_price: starsTotal(unit, qty),
+    cost_toman: starsTotal(unitCost, qty),
+    gram_amount: 0,
+    recipient: state.recipient ?? null,
+  });
+  state.orderId = order.id;
+  state.step = 'confirm';
+  await setState(env, chatId, state);
+  const invoice = invoiceRichHtml({
+    title: 'فاکتور خرید استارز',
+    quantity: qty,
+    orderId: order.id,
+    total: order.total_price,
+    recipient: order.recipient ?? 'حساب خودتان',
+    confirmData: `pay:${order.id}`,
+    cancelData: 'cancel',
+    walletData: `wpay:${order.id}`,
+  });
+  if (await sendRichMessage(env, chatId, invoice, { flow: true })) return;
+  console.warn('[bot] Stars invoice rich message rejected; sending plain invoice');
+  const settings = await getSettings(env);
+  await sendMessage(env, chatId, formatInvoice({
+    shopName: settings.shop_name,
+    orderId: order.id,
+    product: 'استارز تلگرام',
+    quantity: String(qty),
+    unitPrice: unit,
+    total: order.total_price,
+    date: new Date(order.created_at * 1000),
+    status: '🟡 در انتظار پرداخت',
+  }), {
+    parse_mode: 'HTML',
+    flow: true,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '✅ تأیید و ثبت نهایی', callback_data: `pay:${order.id}` }],
+        [{ text: '💳 محاسبه با موجودی من', callback_data: `wpay:${order.id}` }],
+        [{ text: '⚠️ انصراف', callback_data: 'cancel' }],
+      ],
+    },
+  });
 }
 
 const STARS_RECIPIENT_TEXT = [
@@ -669,8 +730,8 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     state.recipient = `@${t}`;
     state.step = 'confirm';
     await setState(env, chatId, state);
-    const price = await starsPriceText(env, state.quantity ?? 0);
-    await sendMessage(env, chatId, `${bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`)}\n\n${price}`, { parse_mode: 'HTML', flow: true });
+    await sendMessage(env, chatId, bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`), { parse_mode: 'HTML', flow: true });
+    await showStarsInvoice(env, chatId, state);
     return;
   }
 
@@ -717,8 +778,8 @@ async function handleCallback(
     state.step = 'confirm';
     state.recipient = 'self';
     await setState(env, chatId, state);
-    const price = await starsPriceText(env, state.quantity);
-    await sendMessage(env, chatId, `${bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.')}\n\n${price}`, { parse_mode: 'HTML', flow: true });
+    await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML', flow: true });
+    await showStarsInvoice(env, chatId, state);
     return;
   }
 

@@ -9,7 +9,7 @@
  * Callbacks use the `adm:` prefix, so bot.ts only routes them for the owner.
  */
 import type { WorkerEnv } from '../types.js';
-import { getSettings, getStarsUnitPrice, setSetting, STARS_PRICE_KEY } from '../config.js';
+import { getSettings, getStarsUnitCost, getStarsUnitPrice, setSetting, STARS_COST_KEY, STARS_PRICE_KEY } from '../config.js';
 import { adminLogLabel } from '../lib/admin.js';
 import { getOrder, logAdmin, updateOrderStatus } from '../db/queries.js';
 import { gramHistory, setGramRateManual } from '../pricing/gram.js';
@@ -62,12 +62,16 @@ async function gramScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }
 
 async function starsScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
   const unit = await getStarsUnitPrice(env);
+  const cost = await getStarsUnitCost(env);
   const current = unit > 0 ? `<b>${fmt(unit)}</b> تومان` : '<b>تعیین نشده</b>';
+  const costText = cost > 0 ? `<b>${fmt(cost)}</b> تومان` : '<b>تعیین نشده</b>';
+  const profit = unit > 0 && cost > 0 ? `\nسود هر استارز: <b>${fmt(unit - cost)}</b> تومان` : '';
   return {
-    text: `<b>⭐ قیمت استارز</b>\nقیمت هر استارز: ${current}\nقیمت کل هر خرید = تعداد × این قیمت.`,
+    text: `<b>⭐ قیمت استارز</b>\nقیمت فروش هر استارز: ${current}\nهزینه خرید هر استارز: ${costText}${profit}\nقیمت کل هر خرید = تعداد × قیمت فروش.`,
     kb: {
       inline_keyboard: [
-        [{ text: '✏️ تغییر قیمت هر استارز', callback_data: 'adm:starsset' }],
+        [{ text: '✏️ تغییر قیمت فروش هر استارز', callback_data: 'adm:starsset' }],
+        [{ text: '✏️ تغییر هزینه خرید هر استارز', callback_data: 'adm:starscost' }],
         [home],
       ],
     },
@@ -183,6 +187,11 @@ export async function handleAdminPanelCallback(
       await render(env, chatId, messageId, '<b>✏️ قیمت هر استارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>4850</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
+    case 'starscost': {
+      await setPending(env, chatId, { action: 'starscost' });
+      await render(env, chatId, messageId, '<b>✏️ هزینه خرید هر استارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>4000</code>\nبرای لغو /cancel.', BACK_ONLY);
+      return true;
+    }
     case 'gram': {
       const s = await gramScreen(env);
       await render(env, chatId, messageId, s.text, s.kb);
@@ -270,6 +279,14 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       await setGramRateManual(env, n);
       await logAdmin(env, actor, 'تنظیم دستی نرخ گرام (تلگرام)', String(n));
       return done(await gramText(env));
+    }
+    case 'starscost': {
+      const n = parseNum(t);
+      if (n === null || n <= 0 || !Number.isInteger(n)) return invalid('هزینه نامعتبر است. یک عدد صحیح بزرگ‌تر از صفر بفرستید.');
+      await setSetting(env, STARS_COST_KEY, String(n));
+      await logAdmin(env, actor, 'تنظیم هزینه خرید هر استارز (تلگرام)', String(n));
+      const s = await starsScreen(env);
+      return done(s.text, s.kb);
     }
     case 'starsprice': {
       const n = parseNum(t);

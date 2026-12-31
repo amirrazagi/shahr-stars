@@ -57,6 +57,16 @@ export async function getStarsUnitPrice(env: WorkerEnv): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+/** Settings key for the cost of ONE Star in toman (what the shop pays). Set by the admin. */
+export const STARS_COST_KEY = 'stars_unit_cost_toman';
+
+/** Cost of one Star in toman. 0 means not set yet. */
+export async function getStarsUnitCost(env: WorkerEnv): Promise<number> {
+  const row = await first<{ value: string }>(env, 'SELECT value FROM settings WHERE key = ?', STARS_COST_KEY);
+  const n = row ? Number(row.value) : 0;
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 /** Secret getter that never throws — returns '' when unset. */
 export function secret(env: WorkerEnv, name: string): string {
   return (env as unknown as Record<string, string | undefined>)[name] || '';
