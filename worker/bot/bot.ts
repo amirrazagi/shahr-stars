@@ -28,7 +28,8 @@ import {
   createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
-import { computeOrderTotal, computeProductPricing, getEffectiveGramCost } from '../pricing/engine.js';
+import { computeOrderTotal, computeProductPricing, getEffectiveGramCost, starsTotal } from '../pricing/engine.js';
+import { getStarsUnitPrice } from '../config.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -160,6 +161,13 @@ async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: 
     flow: true,
     reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))) },
   });
+}
+
+/** Price line for a Stars quantity: unit price, total, or a notice if the admin has not set it. */
+async function starsPriceText(env: WorkerEnv, qty: number): Promise<string> {
+  const unit = await getStarsUnitPrice(env);
+  if (unit <= 0) return bold('⏳ قیمت استارز هنوز توسط مدیر تعیین نشده است.');
+  return bold(`🧾 تعداد: ${qty.toLocaleString('fa-IR')} استارز\n💰 قیمت هر استارز: ${fmtToman(unit)}\n💳 قیمت کل: ${fmtToman(starsTotal(unit, qty))}`);
 }
 
 const STARS_RECIPIENT_TEXT = [
@@ -494,7 +502,8 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     state.recipient = `@${t}`;
     state.step = 'confirm';
     await setState(env, chatId, state);
-    await sendMessage(env, chatId, bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`), { parse_mode: 'HTML', flow: true });
+    const price = await starsPriceText(env, state.quantity ?? 0);
+    await sendMessage(env, chatId, `${bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`)}\n\n${price}`, { parse_mode: 'HTML', flow: true });
     return;
   }
 
@@ -541,7 +550,8 @@ async function handleCallback(
     state.step = 'confirm';
     state.recipient = 'self';
     await setState(env, chatId, state);
-    await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML', flow: true });
+    const price = await starsPriceText(env, state.quantity);
+    await sendMessage(env, chatId, `${bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.')}\n\n${price}`, { parse_mode: 'HTML', flow: true });
     return;
   }
 

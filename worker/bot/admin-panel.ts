@@ -9,7 +9,7 @@
  * Callbacks use the `adm:` prefix, so bot.ts only routes them for the owner.
  */
 import type { WorkerEnv } from '../types.js';
-import { getSettings, setSetting } from '../config.js';
+import { getSettings, getStarsUnitPrice, setSetting, STARS_PRICE_KEY } from '../config.js';
 import { adminLogLabel } from '../lib/admin.js';
 import { getOrder, logAdmin, updateOrderStatus } from '../db/queries.js';
 import { gramHistory, setGramRateManual } from '../pricing/gram.js';
@@ -52,6 +52,20 @@ async function gramScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }
         [{ text: '✏️ تنظیم دستی نرخ', callback_data: 'adm:gramset' }],
         [{ text: '🧾 ثبت خرید گرام', callback_data: 'adm:gramlot' }],
         [{ text: '📜 تاریخچهٔ نرخ', callback_data: 'adm:gramhist' }, home],
+      ],
+    },
+  };
+}
+
+async function starsScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
+  const unit = await getStarsUnitPrice(env);
+  const current = unit > 0 ? `<b>${fmt(unit)}</b> تومان` : '<b>تعیین نشده</b>';
+  return {
+    text: `<b>⭐ قیمت استارز</b>\nقیمت هر استارز: ${current}\nقیمت کل هر خرید = تعداد × این قیمت.`,
+    kb: {
+      inline_keyboard: [
+        [{ text: '✏️ تغییر قیمت هر استارز', callback_data: 'adm:starsset' }],
+        [home],
       ],
     },
   };
@@ -156,6 +170,16 @@ export async function handleAdminPanelCallback(
       await render(env, chatId, messageId, `<b>✏️ مقدار جدید «${SETTING_LABELS[a]}» را بفرستید.</b>\nبرای لغو /cancel.`, BACK_ONLY);
       return true;
     }
+    case 'stars': {
+      const s = await starsScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
+      return true;
+    }
+    case 'starsset': {
+      await setPending(env, chatId, { action: 'starsprice' });
+      await render(env, chatId, messageId, '<b>✏️ قیمت هر استارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>4850</code>\nبرای لغو /cancel.', BACK_ONLY);
+      return true;
+    }
     case 'gram': {
       const s = await gramScreen(env);
       await render(env, chatId, messageId, s.text, s.kb);
@@ -243,6 +267,14 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       await setGramRateManual(env, n);
       await logAdmin(env, actor, 'تنظیم دستی نرخ گرام (تلگرام)', String(n));
       return done(await gramText(env));
+    }
+    case 'starsprice': {
+      const n = parseNum(t);
+      if (n === null || n <= 0 || !Number.isInteger(n)) return invalid('قیمت نامعتبر است. یک عدد صحیح بزرگ‌تر از صفر بفرستید.');
+      await setSetting(env, STARS_PRICE_KEY, String(n));
+      await logAdmin(env, actor, 'تنظیم قیمت هر استارز (تلگرام)', String(n));
+      const s = await starsScreen(env);
+      return done(s.text, s.kb);
     }
     case 'gramlot': {
       const nums = t.split(/[|\s]+/).map(parseNum);

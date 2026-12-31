@@ -65,7 +65,8 @@ export function adminKeyboard(): unknown {
     inline_keyboard: [
       [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }, { text: '🧾 سفارش‌ها', callback_data: 'adm:orders' }],
       [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '🔍 جستجوی سفارش', callback_data: 'adm:find' }],
-      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '📦 محصولات', callback_data: 'adm:prods' }],
+      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '⭐ قیمت استارز', callback_data: 'adm:stars' }],
+      [{ text: '📦 محصولات', callback_data: 'adm:prods' }],
       [{ text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }, { text: '💳 مالی', callback_data: 'adm:fin' }],
       [{ text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }, { text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }],
       [{ text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }, { text: '👥 مشتریان', callback_data: 'adm:customers' }],

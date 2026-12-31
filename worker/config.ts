@@ -4,7 +4,7 @@
  * from wrangler.toml [vars] so the Worker is usable before any admin edits.
  */
 import type { StoreSettings, WorkerEnv } from './types.js';
-import { all, run } from './db/d1.js';
+import { all, first, run } from './db/d1.js';
 
 const DEFAULTS: StoreSettings = {
   gram_min_buy: 1.4,
@@ -39,6 +39,16 @@ export async function setSetting(env: WorkerEnv, key: string, value: string): Pr
     `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     key, value, Math.floor(Date.now() / 1000));
+}
+
+/** Settings key for the price of ONE Telegram Star, in toman (set by the admin). */
+export const STARS_PRICE_KEY = 'stars_unit_price_toman';
+
+/** Price of one Star in toman. 0 means not set yet. */
+export async function getStarsUnitPrice(env: WorkerEnv): Promise<number> {
+  const row = await first<{ value: string }>(env, 'SELECT value FROM settings WHERE key = ?', STARS_PRICE_KEY);
+  const n = row ? Number(row.value) : 0;
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** Secret getter that never throws — returns '' when unset. */
