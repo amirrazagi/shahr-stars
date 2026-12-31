@@ -26,7 +26,7 @@ import {
 } from './keyboards.js';
 import {
   createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
-  listProducts, upsertCustomer, updateOrderStatus,
+  listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost } from '../pricing/engine.js';
 import { first } from '../db/d1.js';
@@ -35,7 +35,8 @@ import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './
 import { notifyOrderStatus } from './notify.js';
 
 interface BotState {
-  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient';
+  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient' | 'phone';
+  resume?: 'confirm' | 'stars';
   categoryId?: string;
   productId?: string;
   quantity?: number;
@@ -135,12 +136,17 @@ async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<
 /** Ask who receives the Stars: the buyer, or a @username typed without the @. */
 async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: number): Promise<void> {
   const state = await getState(env, chatId);
-  state.step = 'stars_recipient';
   state.categoryId = 'cat_stars';
   state.productId = undefined;
   state.orderId = undefined;
   state.quantity = qty;
   state.recipient = undefined;
+  if (!(await hasPhone(env, chatId as number))) {
+    await setState(env, chatId, state);
+    await sendPhoneRequest(env, chatId, 'stars');
+    return;
+  }
+  state.step = 'stars_recipient';
   await setState(env, chatId, state);
   const rows = [
     [{ text: 'برای خودم', data: 'stars:recipient:self', style: 'primary' as const }],
@@ -193,8 +199,89 @@ async function showCategory(env: WorkerEnv, chatId: number | string, categoryId:
     { parse_mode: 'HTML', reply_markup: productKeyboard(products), flow: true });
 }
 
+/** Phone verification: the customer must share their own Telegram number before an invoice. */
+const PHONE_BUTTON = '📱 ارسال شماره تلفن';
+const PHONE_REQUEST_TEXT = [
+  '📱 برای ثبت سفارش، ابتدا باید شماره تلفن تلگرام خود را احراز هویت کنید.',
+  'روی دکمه «📱 ارسال شماره تلفن» بزنید تا شماره خودتان به‌طور خودکار ارسال شود.',
+].join('\n\n');
+
+async function hasPhone(env: WorkerEnv, telegramId: number): Promise<boolean> {
+  const c = await getCustomer(env, telegramId);
+  return !!c?.phone;
+}
+
+/** Ask for the phone and remember what to continue with once it is shared. */
+async function sendPhoneRequest(env: WorkerEnv, chatId: number | string, resume: 'confirm' | 'stars'): Promise<void> {
+  const state = await getState(env, chatId);
+  state.step = 'phone';
+  state.resume = resume;
+  await setState(env, chatId, state);
+  await sendMessage(env, chatId, bold(PHONE_REQUEST_TEXT), {
+    parse_mode: 'HTML',
+    reply_markup: {
+      keyboard: [[{ text: PHONE_BUTTON, request_contact: true }]],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    },
+  });
+}
+
+/** Telegram sends digits, sometimes without the +. Store +<digits>. */
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  return `+${digits.startsWith('00') ? digits.slice(2) : digits}`;
+}
+
+/**
+ * A contact shared through the request button. Only the sender's own number
+ * is accepted (contact.user_id must equal the sender), so a forwarded contact
+ * of someone else is rejected.
+ */
+async function handleContact(
+  env: WorkerEnv,
+  chatId: number | string,
+  from: { id: number; username?: string; first_name?: string },
+  contact: { phone_number: string; user_id?: number },
+): Promise<void> {
+  if (contact.user_id !== from.id) {
+    await sendMessage(env, chatId, bold('❌ فقط شماره تلفن خودتان را ارسال کنید.'), { parse_mode: 'HTML' });
+    return;
+  }
+  await upsertCustomer(env, { telegram_id: from.id, username: from.username, first_name: from.first_name });
+  await setCustomerPhone(env, from.id, normalizePhone(contact.phone_number));
+
+  const state = await getState(env, chatId);
+  const resume = state.step === 'phone' ? state.resume : undefined;
+  const keyboard = customerReplyKeyboard(isAdminTelegram(env, from.id));
+  // Restores the normal bottom keyboard that the request keyboard replaced.
+  await sendMessage(env, chatId, bold('✅ شماره تلفن شما ثبت شد.'), { parse_mode: 'HTML', reply_markup: keyboard });
+
+  if (resume === 'confirm' && state.productId) {
+    state.step = 'confirm';
+    state.resume = undefined;
+    await setState(env, chatId, state);
+    await showConfirm(env, chatId, state);
+    return;
+  }
+  if (resume === 'stars' && state.quantity) {
+    await sendStarsRecipient(env, chatId, state.quantity);
+    return;
+  }
+  state.step = 'menu';
+  state.resume = undefined;
+  await setState(env, chatId, state);
+}
+
 async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotState): Promise<void> {
   if (!state.productId) { await clearState(env, chatId); await showMainMenu(env, chatId); return; }
+  // The invoice needs a verified phone number first.
+  if (!(await hasPhone(env, chatId as number))) {
+    state.resume = 'confirm';
+    await setState(env, chatId, state);
+    await sendPhoneRequest(env, chatId, 'confirm');
+    return;
+  }
   let product = await getProductById(env, state.productId);
   if (!product) {
     await clearState(env, chatId);
@@ -335,6 +422,12 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
       case 'trust': await sendTrust(env, chatId); return;
       default: await sendComingSoon(env, chatId); return; // topup
     }
+  }
+
+  // Only the request button can provide the phone; typed numbers are refused.
+  if (state.step === 'phone') {
+    await sendMessage(env, chatId, bold(`❌ برای ادامه، فقط با دکمه «${PHONE_BUTTON}» شماره خودتان را بفرستید.`), { parse_mode: 'HTML' });
+    return;
   }
 
   if (state.step === 'details') {
@@ -520,6 +613,10 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
   try {
     // message
     const msg = update.message;
+    if (msg && msg.contact && typeof msg.chat.id === 'number') {
+      await handleContact(env, msg.chat.id, msg.from, msg.contact);
+      return { status: 200, handled: true };
+    }
     if (msg && msg.text && typeof msg.chat.id === 'number') {
       const chatId = msg.chat.id;
       // Admin-only commands: only the owner ID in ADMIN_TELEGRAM_ID may use them.
@@ -579,6 +676,7 @@ interface TelegramUpdate {
     chat: { id: number };
     from: { id: number; username?: string; first_name?: string };
     text?: string;
+    contact?: { phone_number: string; user_id?: number; first_name?: string };
   };
   callback_query?: {
     id: string;
