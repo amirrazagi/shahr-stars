@@ -37,21 +37,27 @@ export function customerReplyKeyboard(isAdmin = false): unknown {
 /** Categories that take a full-width row instead of sharing one. */
 const FULL_WIDTH_CATEGORIES = new Set(['cat_crypto']);
 
+export interface MenuButton {
+  text: string;
+  data: string;
+  style: 'primary' | 'success' | 'danger';
+}
+
 /**
- * Category menu, laid out like the reference screen:
- * green orders row, then pairs of blue category buttons (a full-width
- * category sits alone), then a full-width red back button.
+ * Layout of the category menu: green orders row, then pairs of blue category
+ * buttons (a full-width category sits alone), then a full-width red back
+ * button. Shared by the in-text (rich message) and the inline versions.
  */
-export function mainMenuKeyboard(categories: Category[]): unknown {
-  const rows: unknown[][] = [
-    [{ text: '🧾 سفارش‌های اخیر من', callback_data: 'menu:orders', style: 'success' }],
+export function mainMenuRows(categories: Category[]): MenuButton[][] {
+  const rows: MenuButton[][] = [
+    [{ text: '🧾 سفارش‌های اخیر من', data: 'menu:orders', style: 'success' }],
   ];
-  const btn = (c: Category) => ({
+  const btn = (c: Category): MenuButton => ({
     text: `${c.icon || '📦'}  ${c.name}`,
-    callback_data: `cat:${c.id}`,
+    data: `cat:${c.id}`,
     style: 'primary',
   });
-  let pair: unknown[] = [];
+  let pair: MenuButton[] = [];
   for (const c of categories.filter((x) => x.is_active)) {
     if (FULL_WIDTH_CATEGORIES.has(c.id)) {
       if (pair.length) { rows.push(pair); pair = []; }
@@ -62,8 +68,31 @@ export function mainMenuKeyboard(categories: Category[]): unknown {
     if (pair.length === 2) { rows.push(pair); pair = []; }
   }
   if (pair.length) rows.push(pair);
-  rows.push([{ text: '↩️ برگشت', callback_data: 'menu:welcome', style: 'danger' }]);
-  return { inline_keyboard: rows };
+  rows.push([{ text: '↩️ برگشت', data: 'menu:welcome', style: 'danger' }]);
+  return rows;
+}
+
+/** Inline-keyboard version of the category menu (fallback). */
+export function mainMenuKeyboard(categories: Category[]): unknown {
+  return {
+    inline_keyboard: mainMenuRows(categories).map((r) =>
+      r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))),
+  };
+}
+
+function escapeAttr(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * Buttons written into the message text (Bot API 10.3 rich message).
+ * Each row is a <tg-button-row>; a row with two buttons splits the width.
+ */
+export function mainMenuButtonsHtml(categories: Category[]): string {
+  return mainMenuRows(categories).map((row) =>
+    `<tg-button-row>${row.map((b) =>
+      `<tg-button type="callback_data" style="${b.style}" data="${escapeAttr(b.data)}">${escapeAttr(b.text)}</tg-button>`,
+    ).join('')}</tg-button-row>`).join('');
 }
 
 export function bottomMenuKeyboard(): unknown {
