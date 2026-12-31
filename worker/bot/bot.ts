@@ -25,11 +25,16 @@ import {
   starsQuantityRows, STARS_QUANTITIES,
 } from './keyboards.js';
 import {
-  createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
+  createOrder, debitIfEnough, getBalanceToman, getCustomer, getOrder, getOrdersByTelegram, listCategories,
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
+import { copyMessage } from './api.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost, starsTotal } from '../pricing/engine.js';
 import { getStarsUnitPrice } from '../config.js';
+import { adminTelegramId } from '../lib/admin.js';
+import {
+  approveTopup, createTopupRequest, DAILY_TOPUP_LIMIT_TOMAN, getTopup, rejectTopup, remainingTopupToday,
+} from '../lib/topup-limit.js';
 import { invoiceRichHtml } from './invoice.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
@@ -37,8 +42,9 @@ import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './
 import { notifyOrderStatus } from './notify.js';
 
 interface BotState {
-  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient' | 'phone';
+  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient' | 'phone' | 'topup_amount' | 'topup_receipt';
   resume?: 'confirm' | 'stars';
+  topupId?: string;
   categoryId?: string;
   productId?: string;
   quantity?: number;
@@ -339,6 +345,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     recipient: order.recipient ?? 'حساب خودتان',
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
+    walletData: `wpay:${order.id}`,
   });
   if (await sendRichMessage(env, chatId, invoice, { flow: true })) return;
   console.warn('[bot] invoice rich message rejected; sending plain invoice');
@@ -359,6 +366,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     reply_markup: {
       inline_keyboard: [
         [{ text: '✅ تأیید و ثبت نهایی', callback_data: `pay:${order.id}` }],
+        [{ text: '💳 محاسبه با موجودی من', callback_data: `wpay:${order.id}` }],
         [{ text: '⚠️ انصراف', callback_data: 'cancel' }],
       ],
     },
@@ -371,12 +379,127 @@ async function getProductById(env: WorkerEnv, id: string): Promise<Product | nul
 
 // ── Sections opened from the reply keyboard or inline buttons ───────────────
 
+/** Hide the middle of a phone number, e.g. +989121***4567. */
+const maskPhone = (p: string): string => (p.length > 10 ? `${p.slice(0, 6)}***${p.slice(-4)}` : p);
+
 async function sendAccount(env: WorkerEnv, chatId: number | string, user: { id: number; username?: string; first_name?: string }): Promise<void> {
   const orders = await getOrdersByTelegram(env, user.id);
   const count = `${orders.length}${orders.length >= 20 ? '+' : ''}`;
+  const c = await getCustomer(env, user.id);
+  const balance = Number(c?.balance_toman ?? 0);
+  const remaining = await remainingTopupToday(env, user.id);
+  const phone = c?.phone ? maskPhone(c.phone) : 'ثبت نشده';
   await sendMessage(env, chatId,
-    bold(`👤 حساب کاربری\nنام: ${user.first_name ?? '—'}\nنام کاربری: ${user.username ? '@' + user.username : 'ندارد'}\nشناسه تلگرام: ${user.id}\nتعداد سفارش‌ها: ${count}`),
+    bold(`👤 حساب کاربری\nنام: ${user.first_name ?? '—'}\nنام کاربری: ${user.username ? '@' + user.username : 'ندارد'}\nشناسه تلگرام: ${user.id}\nشماره تلفن: ${phone}\n💰 موجودی کیف پول: ${fmtToman(balance)}\n➕ سقف شارژ امروز باقی‌مانده: ${fmtToman(remaining)}\n🧾 تعداد سفارش‌ها: ${count}`),
+    { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '➕ افزایش موجودی', callback_data: 'menu:topup' }]] } });
+}
+
+// ── Wallet top-up (card to card, approved by the admin) ─────────────────────
+
+const TOPUP_CANCEL_TEXTS = new Set(['/start', '/menu', '🏠 منوی اصلی']);
+
+/** Start a top-up: check the card is configured and the daily limit is not used up. */
+async function startTopup(env: WorkerEnv, chatId: number | string, user: { id: number }): Promise<void> {
+  const s = await getSettings(env);
+  if (!s.topup_card_number) {
+    await sendMessage(env, chatId, bold('⏳ اطلاعات کارت برای شارژ هنوز تنظیم نشده است. لطفاً بعداً دوباره امتحان کنید.'), { parse_mode: 'HTML' });
+    return;
+  }
+  const remaining = await remainingTopupToday(env, user.id);
+  if (remaining <= 0) {
+    await sendMessage(env, chatId,
+      bold(`⛔ سقف شارژ امروز (${fmtToman(DAILY_TOPUP_LIMIT_TOMAN)}) تکمیل شده است.\nفردا بعد از ساعت ۰۰:۰۰ به وقت ایران دوباره امتحان کنید.`),
+      { parse_mode: 'HTML' });
+    return;
+  }
+  await setState(env, chatId, { step: 'topup_amount' });
+  await sendMessage(env, chatId,
+    bold(`➕ افزایش موجودی کیف پول\n▪️ حداقل مبلغ: ${fmtToman(s.topup_min_toman)}\n▪️ سقف امروز باقی‌مانده: ${fmtToman(remaining)}\n\nمبلغ شارژ را به تومان بفرستید (فقط عدد).`),
     { parse_mode: 'HTML' });
+}
+
+/** The customer's receipt (photo, document or text) goes to the admin with approve / reject buttons. */
+async function handleTopupReceipt(
+  env: WorkerEnv,
+  chatId: number | string,
+  messageId: number,
+  user: { id: number; username?: string; first_name?: string },
+): Promise<void> {
+  const state = await getState(env, chatId);
+  const topup = state.topupId ? await getTopup(env, state.topupId) : null;
+  state.step = 'menu';
+  state.topupId = undefined;
+  await setState(env, chatId, state);
+  if (!topup || topup.status !== 'pending') {
+    await sendMessage(env, chatId, bold('❌ درخواست شارژ معتبر نیست. دوباره از «➕ افزایش موجودی» شروع کنید.'), { parse_mode: 'HTML' });
+    return;
+  }
+  const admin = adminTelegramId(env);
+  if (admin === null) {
+    await sendMessage(env, chatId, bold('⏳ ثبت رسید در حال حاضر ممکن نیست. لطفاً بعداً دوباره بفرستید.'), { parse_mode: 'HTML' });
+    return;
+  }
+  await copyMessage(env, admin, chatId, messageId);
+  const who = `${user.first_name ?? ''}${user.username ? ` (@${user.username})` : ''}`.trim() || 'بدون نام';
+  await sendMessage(env, admin,
+    bold(`💳 درخواست شارژ کیف پول\nکاربر: ${who}\nشناسه تلگرام: ${user.id}\nمبلغ: ${fmtToman(topup.amount_toman)}\nکد درخواست: ${topup.id}`),
+    { parse_mode: 'HTML', reply_markup: { inline_keyboard: [
+      [{ text: '✅ تأیید شارژ', callback_data: `wal:ok:${topup.id}` }],
+      [{ text: '❌ رد درخواست', callback_data: `wal:no:${topup.id}` }],
+    ] } });
+  await sendMessage(env, chatId,
+    bold('✅ رسید شما برای بررسی ارسال شد. بعد از تأیید، مبلغ به موجودی کیف پول شما اضافه می‌شود.'),
+    { parse_mode: 'HTML' });
+}
+
+/** Admin's approve / reject for a top-up request (callback `wal:ok:<id>` or `wal:no:<id>`). */
+async function handleTopupDecision(env: WorkerEnv, adminChatId: number | string, messageId: number, data: string): Promise<void> {
+  const [, action = '', id = ''] = data.split(':');
+  const row = await getTopup(env, id);
+  const editAdmin = (text: string) => editMessageText(env, adminChatId, messageId, text, { parse_mode: 'HTML' });
+  if (!row) { await editAdmin(bold('❌ درخواست یافت نشد.')); return; }
+  if (action === 'ok') {
+    const r = await approveTopup(env, row.id);
+    if (r !== 'approved') { await editAdmin(bold('ℹ️ این درخواست قبلاً بررسی شده است.')); return; }
+    const balance = await getBalanceToman(env, row.telegram_id);
+    await sendMessage(env, row.telegram_id,
+      bold(`✅ شارژ ${fmtToman(row.amount_toman)} تأیید شد.\nموجودی فعلی کیف پول: ${fmtToman(balance)}`), { parse_mode: 'HTML' });
+    await editAdmin(bold(`✅ شارژ ${fmtToman(row.amount_toman)} تأیید شد.\nکد درخواست: ${row.id}`));
+    return;
+  }
+  if (action === 'no') {
+    const r = await rejectTopup(env, row.id);
+    if (r !== 'rejected') { await editAdmin(bold('ℹ️ این درخواست قبلاً بررسی شده است.')); return; }
+    await sendMessage(env, row.telegram_id,
+      bold('❌ درخواست شارژ شما تأیید نشد. برای پیگیری از پشتیبانی استفاده کنید.'), { parse_mode: 'HTML' });
+    await editAdmin(bold(`❌ درخواست شارژ رد شد.\nکد درخواست: ${row.id}`));
+  }
+}
+
+/** Pay an order from the wallet balance (callback `wpay:<orderId>`). */
+async function payOrderFromWallet(env: WorkerEnv, chatId: number | string, orderId: string): Promise<void> {
+  const order = await getOrder(env, orderId);
+  if (!order || Number(order.telegram_id) !== Number(chatId) || order.status !== 'pending') {
+    await sendMessage(env, chatId, bold('❌ این سفارش از کیف پول قابل پرداخت نیست.'), { parse_mode: 'HTML' });
+    return;
+  }
+  const taken = await debitIfEnough(env, Number(chatId), order.total_price);
+  if (!taken) {
+    const balance = await getBalanceToman(env, Number(chatId));
+    await sendMessage(env, chatId,
+      bold(`❌ موجودی کیف پول کافی نیست.\nموجودی شما: ${fmtToman(balance)}\nمبلغ سفارش: ${fmtToman(order.total_price)}\n\nاز «➕ افزایش موجودی» شارژ کنید.`),
+      { parse_mode: 'HTML' });
+    return;
+  }
+  await updateOrderStatus(env, order.id, { status: 'paid', payment_status: 'paid' });
+  await clearState(env, chatId);
+  await sendMessage(env, chatId,
+    bold(`✅ سفارش از موجودی کیف پول پرداخت شد.\nشماره سفارش: ${order.id}\nمبلغ: ${fmtToman(order.total_price)}`),
+    { parse_mode: 'HTML' });
+  const admin = adminTelegramId(env);
+  if (admin !== null) {
+    await sendMessage(env, admin, bold(`💰 سفارش ${order.id} از کیف پول پرداخت شد (${fmtToman(order.total_price)}).`), { parse_mode: 'HTML' });
+  }
 }
 
 async function sendOrders(env: WorkerEnv, chatId: number | string, telegramId: number): Promise<void> {
@@ -414,10 +537,6 @@ async function sendTrust(env: WorkerEnv, chatId: number | string): Promise<void>
     { parse_mode: 'HTML', reply_markup: linkKeyboard('💬 گفتگو', TRUST_URL) });
 }
 
-async function sendComingSoon(env: WorkerEnv, chatId: number | string): Promise<void> {
-  await sendMessage(env, chatId, bold('⏳ این بخش به‌زودی فعال می‌شود.'), { parse_mode: 'HTML' });
-}
-
 const REPLY_ACTIONS: Record<string, string> = {
   [REPLY_LABELS.buy]: 'buy',
   [REPLY_LABELS.topup]: 'topup',
@@ -447,8 +566,37 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
       case 'orders': await sendOrders(env, chatId, user.id); return;
       case 'support': await sendSupport(env, chatId); return;
       case 'trust': await sendTrust(env, chatId); return;
-      default: await sendComingSoon(env, chatId); return; // topup
+      case 'topup': await startTopup(env, chatId, user); return;
+      default: return;
     }
+  }
+
+  // Top-up amount, typed in toman.
+  if (state.step === 'topup_amount') {
+    const s = await getSettings(env);
+    const amount = parseAmount(text);
+    if (amount === null) {
+      await sendMessage(env, chatId, bold('❌ مبلغ نامعتبر است. فقط عدد به تومان بفرستید.'), { parse_mode: 'HTML' });
+      return;
+    }
+    if (amount < s.topup_min_toman) {
+      await sendMessage(env, chatId, bold(`❌ حداقل شارژ ${fmtToman(s.topup_min_toman)} است.`), { parse_mode: 'HTML' });
+      return;
+    }
+    await upsertCustomer(env, { telegram_id: user.id, username: user.username, first_name: user.first_name });
+    const req = await createTopupRequest(env, user.id, amount);
+    if (!req) {
+      const rem = await remainingTopupToday(env, user.id);
+      await sendMessage(env, chatId, bold(`❌ مبلغ از سقف باقی‌مانده امروز (${fmtToman(rem)}) بیشتر است.`), { parse_mode: 'HTML' });
+      return;
+    }
+    state.step = 'topup_receipt';
+    state.topupId = req.id;
+    await setState(env, chatId, state);
+    await sendMessage(env, chatId,
+      bold(`💳 مبلغ ${fmtToman(amount)} را به کارت زیر واریز کنید:\n\nشماره کارت: ${s.topup_card_number}\nبه نام: ${s.topup_card_holder || '—'}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.`),
+      { parse_mode: 'HTML' });
+    return;
   }
 
   // Only the request button can provide the phone; typed numbers are refused.
@@ -597,6 +745,16 @@ async function handleCallback(
     return;
   }
 
+  if (data.startsWith('wpay:')) {
+    await payOrderFromWallet(env, chatId, data.slice(5));
+    return;
+  }
+
+  if (data === 'menu:topup') {
+    await startTopup(env, chatId, user);
+    return;
+  }
+
   if (data.startsWith('pay:')) {
     const orderId = data.slice(4);
     const order = await getOrder(env, orderId);
@@ -646,6 +804,15 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
       await handleContact(env, msg.chat.id, msg.from, msg.contact);
       return { status: 200, handled: true };
     }
+    // Receipt during a top-up (photo, document or text). Menu buttons still work.
+    if (msg && typeof msg.chat.id === 'number') {
+      const st = await getState(env, msg.chat.id);
+      const isMenuText = !!msg.text && (!!REPLY_ACTIONS[msg.text] || TOPUP_CANCEL_TEXTS.has(msg.text));
+      if (st.step === 'topup_receipt' && !isMenuText) {
+        await handleTopupReceipt(env, msg.chat.id, msg.message_id, msg.from);
+        return { status: 200, handled: true };
+      }
+    }
     if (msg && msg.text && typeof msg.chat.id === 'number') {
       const chatId = msg.chat.id;
       // Admin-only commands: only the owner ID in ADMIN_TELEGRAM_ID may use them.
@@ -684,6 +851,14 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
         } else {
           // Not the owner: acknowledge and reveal nothing.
           await answerCallbackQuery(env, cb.id, '');
+        }
+        return { status: 200, handled: true };
+      }
+      // Top-up approve / reject: owner only.
+      if (cb.data.startsWith('wal:')) {
+        await answerCallbackQuery(env, cb.id, '');
+        if (isAdminTelegram(env, cb.from?.id)) {
+          await handleTopupDecision(env, chatId, cb.message?.message_id ?? 0, cb.data);
         }
         return { status: 200, handled: true };
       }

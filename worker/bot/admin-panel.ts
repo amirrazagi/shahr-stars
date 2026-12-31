@@ -33,8 +33,11 @@ const SETTING_LABELS: Record<string, string> = {
   gram_transfer_fee: 'کارمزد انتقال گرام',
   shop_name: 'نام فروشگاه',
   shop_tagline: 'شعار فروشگاه',
+  topup_card_number: 'شماره کارت شارژ',
+  topup_card_holder: 'نام صاحب کارت',
+  topup_min_toman: 'حداقل شارژ کیف پول (تومان)',
 };
-const NUMERIC_SETTINGS = new Set(['gram_min_buy', 'gram_transfer_fee']);
+const NUMERIC_SETTINGS = new Set(['gram_min_buy', 'gram_transfer_fee', 'topup_min_toman']);
 
 const ORDER_FIELDS: Record<'tracking_code' | 'recipient' | 'notes', string> = {
   tracking_code: 'کد پیگیری',

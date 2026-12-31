@@ -11,6 +11,9 @@ const DEFAULTS: StoreSettings = {
   gram_transfer_fee: 0.04,
   shop_name: 'Shahr Stars',
   shop_tagline: 'فروشگاه هوشمند خدمات تلگرام',
+  topup_card_number: '',
+  topup_card_holder: '',
+  topup_min_toman: 50000,
 };
 
 /** Read all store settings, falling back to defaults for missing keys. */
@@ -30,6 +33,9 @@ export async function getSettings(env: WorkerEnv): Promise<StoreSettings> {
     gram_transfer_fee: readNum('gram_transfer_fee', DEFAULTS.gram_transfer_fee),
     shop_name: map.get('shop_name') ?? DEFAULTS.shop_name,
     shop_tagline: map.get('shop_tagline') ?? DEFAULTS.shop_tagline,
+    topup_card_number: map.get('topup_card_number') ?? DEFAULTS.topup_card_number,
+    topup_card_holder: map.get('topup_card_holder') ?? DEFAULTS.topup_card_holder,
+    topup_min_toman: readNum('topup_min_toman', DEFAULTS.topup_min_toman),
   };
 }
 

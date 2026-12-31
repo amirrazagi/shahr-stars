@@ -12,6 +12,7 @@ import type { WorkerEnv } from '../types.js';
 import schemaSql from '../../migrations/0001_init.sql';
 import menuSql from '../../migrations/0002_menu_categories.sql';
 import walletSql from '../../migrations/0003_wallet_topups.sql';
+import walletV4Sql from '../../migrations/0004_topup_requests.sql';
 
 /** Every table the schema creates; used to detect a complete setup. */
 const TABLES = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
@@ -70,6 +71,7 @@ async function applySchema(env: WorkerEnv): Promise<void> {
 const ONCE_MIGRATIONS = [
   { name: 'menu v2', marker: 'menu_v2_applied', sql: menuSql },
   { name: 'wallet v3', marker: 'wallet_v3_applied', sql: walletSql },
+  { name: 'wallet v4', marker: 'wallet_v4_applied', sql: walletV4Sql },
 ];
 
 async function applyOnceMigrations(env: WorkerEnv): Promise<void> {
