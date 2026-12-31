@@ -35,7 +35,7 @@ import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './
 import { notifyOrderStatus } from './notify.js';
 
 interface BotState {
-  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm';
+  step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient';
   categoryId?: string;
   productId?: string;
   quantity?: number;
@@ -130,6 +130,45 @@ async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<
   console.warn('[bot] sendRichMessage rejected; sending inline Stars menu');
   await sendMessage(env, chatId, bold(STARS_INTRO.join('\n\n')),
     { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard() });
+}
+
+/** Ask who receives the Stars: the buyer, or a @username typed without the @. */
+async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: number): Promise<void> {
+  const state = await getState(env, chatId);
+  state.step = 'stars_recipient';
+  state.categoryId = 'cat_stars';
+  state.productId = undefined;
+  state.orderId = undefined;
+  state.quantity = qty;
+  state.recipient = undefined;
+  await setState(env, chatId, state);
+  const rows = [
+    [{ text: 'برای خودم', data: 'stars:recipient:self', style: 'primary' as const }],
+    [{ text: '↩️ بازگشت', data: 'cat:cat_stars', style: 'danger' as const }],
+  ];
+  const introHtml = STARS_RECIPIENT_TEXT.map((p) => `<p><b>${escHtml(p)}</b></p>`).join('');
+  if (await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(rows))) return;
+  console.warn('[bot] sendRichMessage rejected; sending inline recipient menu');
+  await sendMessage(env, chatId, bold(STARS_RECIPIENT_TEXT.join('\n\n')), {
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))) },
+  });
+}
+
+const STARS_RECIPIENT_TEXT = [
+  '🔗 انتخاب اکانت دریافت‌کننده',
+  '✅ اگر قصد خرید برای اکانت خودتان را دارید ، روی دکمه «برای خودم» کلیک کنید.',
+  '✅ اگر قصد خرید برای شخص دیگری را دارید ، یوزرنیم ( آیدی ) تلگرام او را بدون علامت @ ارسال کنید.',
+  '✅ ShahrStars',
+  '❌ @ShahrStars',
+];
+
+/** Persian and Arabic digits to ASCII, and thousands separators removed. */
+function parseAmount(text: string): number | null {
+  const ascii = text.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[,٬\s]/g, '');
+  return /^\d+$/.test(ascii) ? Number(ascii) : null;
 }
 
 async function showCategory(env: WorkerEnv, chatId: number | string, categoryId: string): Promise<void> {
@@ -334,6 +373,37 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     return;
   }
 
+  // Stars: a typed amount (above 50) is a custom quantity.
+  if (state.categoryId === 'cat_stars' && state.step === 'products') {
+    const amount = parseAmount(text);
+    if (amount !== null) {
+      if (amount < 50) {
+        await sendMessage(env, chatId, bold('❌ حداقل سفارش ۵۰ استارز است.'), { parse_mode: 'HTML' });
+        return;
+      }
+      await sendStarsRecipient(env, chatId, amount);
+      return;
+    }
+  }
+
+  // Stars: the receiver's username, typed without @.
+  if (state.step === 'stars_recipient') {
+    const t = text.trim();
+    if (t.startsWith('@')) {
+      await sendMessage(env, chatId, bold('❌ یوزرنیم را بدون علامت @ ارسال کنید.'), { parse_mode: 'HTML' });
+      return;
+    }
+    if (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t)) {
+      await sendMessage(env, chatId, bold('❌ یوزرنیم نامعتبر است. فقط حروف انگلیسی، عدد و _ (بین ۵ تا ۳۲ کاراکتر).'), { parse_mode: 'HTML' });
+      return;
+    }
+    state.recipient = `@${t}`;
+    state.step = 'confirm';
+    await setState(env, chatId, state);
+    await sendMessage(env, chatId, bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`), { parse_mode: 'HTML' });
+    return;
+  }
+
   // default: show the welcome and keyboard again
   await sendWelcome(env, chatId, user.first_name, isAdminTelegram(env, user.id));
 }
@@ -364,15 +434,20 @@ async function handleCallback(
       await sendMessage(env, chatId, bold('❌ این تعداد معتبر نیست.'), { parse_mode: 'HTML' });
       return;
     }
+    await sendStarsRecipient(env, chatId, qty);
+    return;
+  }
+
+  if (data === 'stars:recipient:self') {
     const state = await getState(env, chatId);
-    state.step = 'products';
-    state.categoryId = 'cat_stars';
-    state.productId = undefined;
-    state.orderId = undefined;
-    state.quantity = qty;
+    if (state.step !== 'stars_recipient' || !state.quantity) {
+      await sendMessage(env, chatId, bold('❌ ابتدا تعداد استارز را انتخاب کنید.'), { parse_mode: 'HTML' });
+      return;
+    }
+    state.step = 'confirm';
+    state.recipient = 'self';
     await setState(env, chatId, state);
-    await sendMessage(env, chatId,
-      bold(`✅ تعداد ${qty.toLocaleString('fa-IR')} استارز انتخاب شد.`), { parse_mode: 'HTML' });
+    await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML' });
     return;
   }
 
