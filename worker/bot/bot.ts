@@ -243,7 +243,6 @@ const REPLY_ACTIONS: Record<string, string> = {
   [REPLY_LABELS.buy]: 'buy',
   [REPLY_LABELS.topup]: 'topup',
   [REPLY_LABELS.account]: 'account',
-  [REPLY_LABELS.referral]: 'referral',
   [REPLY_LABELS.support]: 'support',
   [REPLY_LABELS.orders]: 'orders',
   [REPLY_LABELS.trust]: 'trust',
@@ -269,7 +268,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
       case 'orders': await sendOrders(env, chatId, user.id); return;
       case 'support': await sendSupport(env, chatId); return;
       case 'trust': await sendTrust(env, chatId); return;
-      default: await sendComingSoon(env, chatId); return; // topup, referral
+      default: await sendComingSoon(env, chatId); return; // topup
     }
   }
 
