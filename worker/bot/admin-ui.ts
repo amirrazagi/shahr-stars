@@ -33,6 +33,7 @@ export type CategoryTextField = 'name' | 'icon' | 'sort_order' | 'description';
 
 export type Pending =
   | { action: 'gramset' }
+  | { action: 'starsprice' }
   | { action: 'gramlot' }
   | { action: 'pstockset'; id: string }
   | { action: 'pname'; id: string }

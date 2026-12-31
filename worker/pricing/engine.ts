@@ -202,6 +202,11 @@ export async function computeProductPricing(
   return { cost_toman: costToman, sale_price: result.sale_price, profit: result.profit };
 }
 
+/** Total toman for `qty` Stars at `unitPrice` toman per Star (whole toman). */
+export function starsTotal(unitPrice: number, qty: number): number {
+  return Math.round(Math.max(0, unitPrice) * Math.max(0, qty));
+}
+
 /**
  * Compute the total order price for a given quantity.
  * profit_value is per-unit for percent/fixed/tiered; sale_price is per-unit
