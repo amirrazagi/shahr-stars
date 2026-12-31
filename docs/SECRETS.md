@@ -29,7 +29,7 @@ wrangler secret put ADMIN_BOOTSTRAP_PASSWORD
 
 فروشگاه فقط **یک مدیر** دارد: همان شخصی که آیدی عددی تلگرامش در سکرت
 `ADMIN_TELEGRAM_ID` ثبت شده است. دستورهای مدیریتی داخل ربات — مثل `/admin`،
-`/orders`، `/pending`، `/gram`، `/setgram`، `/fragment` و `/logs` — **فقط** برای
+`/orders`، `/pending`، `/gram`، `/setgram` و `/logs` — **فقط** برای
 این آیدی کار می‌کنند. بقیهٔ کاربران هیچ دسترسی‌ای ندارند و پیام مدیریتی هم
 دریافت نمی‌کنند.
 

@@ -14,10 +14,7 @@
  *   /orders              recent orders
  *   /pending             pending orders
  *   /gram                current GRAM rate + economics
- *   /refreshgram         refresh GRAM rate from Nobitex
  *   /setgram <toman>     manual GRAM rate override
- *   /fragment            Fragment price table
- *   /syncfragment        re-sync Fragment prices
  *   /customers           recent customers
  *   /logs                recent admin activity
  *   /adminhelp           command help
@@ -29,9 +26,8 @@ import {
   getOrder, listCustomers, listOrders, listAdminLogs, logAdmin, updateOrderStatus,
 } from '../db/queries.js';
 import {
-  getCurrentGramRate, fetchGramRate, storeGramRate, setGramRateManual,
+  getCurrentGramRate, setGramRateManual,
 } from '../pricing/gram.js';
-import { listFragmentPrices, syncFragmentPrices } from '../pricing/fragment.js';
 import { getEffectiveGramCost } from '../pricing/engine.js';
 import { recordTransaction } from '../pricing/accounting.js';
 import { editMessageText, sendMessage } from './api.js';
@@ -39,8 +35,8 @@ import { notifyOrderStatus } from './notify.js';
 import { orderStatusText } from './keyboards.js';
 
 const ADMIN_COMMANDS = new Set([
-  '/admin', '/stats', '/orders', '/pending', '/gram', '/refreshgram',
-  '/setgram', '/fragment', '/syncfragment', '/customers', '/logs', '/adminhelp',
+  '/admin', '/stats', '/orders', '/pending', '/gram',
+  '/setgram', '/customers', '/logs', '/adminhelp',
 ]);
 
 /** Extract a known admin command (ignores the @botname suffix). */
@@ -69,12 +65,12 @@ export function adminKeyboard(): unknown {
     inline_keyboard: [
       [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }, { text: '🧾 سفارش‌ها', callback_data: 'adm:orders' }],
       [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '🔍 جستجوی سفارش', callback_data: 'adm:find' }],
-      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '🧩 Fragment', callback_data: 'adm:fragment' }],
-      [{ text: '📦 محصولات', callback_data: 'adm:prods' }, { text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }],
-      [{ text: '💳 مالی', callback_data: 'adm:fin' }, { text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }],
-      [{ text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }, { text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }],
-      [{ text: '👥 مشتریان', callback_data: 'adm:customers' }, { text: '📜 لاگ‌ها', callback_data: 'adm:logs' }],
-      [{ text: '⚙️ تنظیمات', callback_data: 'adm:settings' }, { text: '🔄 بازمحاسبه قیمت‌ها', callback_data: 'adm:recalcall' }],
+      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '📦 محصولات', callback_data: 'adm:prods' }],
+      [{ text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }, { text: '💳 مالی', callback_data: 'adm:fin' }],
+      [{ text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }, { text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }],
+      [{ text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }, { text: '👥 مشتریان', callback_data: 'adm:customers' }],
+      [{ text: '📜 لاگ‌ها', callback_data: 'adm:logs' }, { text: '⚙️ تنظیمات', callback_data: 'adm:settings' }],
+      [{ text: '🔄 بازمحاسبه قیمت‌ها', callback_data: 'adm:recalcall' }],
     ],
   };
 }
@@ -88,16 +84,7 @@ export async function showAdminPanel(env: WorkerEnv, chatId: number | string): P
 export function gramKeyboard(): unknown {
   return {
     inline_keyboard: [
-      [{ text: '🔄 به‌روزرسانی از نوبیتکس', callback_data: 'adm:refreshgram' }],
-      [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }],
-    ],
-  };
-}
-
-export function fragmentKeyboard(): unknown {
-  return {
-    inline_keyboard: [
-      [{ text: '🔄 همگام‌سازی مجدد', callback_data: 'adm:syncfragment' }],
+      [{ text: '✏️ تنظیم دستی نرخ', callback_data: 'adm:gramset' }],
       [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }],
     ],
   };
@@ -154,10 +141,6 @@ async function dashboardText(env: WorkerEnv): Promise<string> {
     `• فروش: <code>${fmt(d.finance.total_sales)}</code> تومان`,
     `• سود ناخالص: <code>${fmt(d.finance.gross_profit)}</code> تومان`,
     `• سود خالص: <code>${fmt(d.finance.net_profit)}</code> تومان`,
-    '',
-    '<b>🧩 Fragment</b>',
-    `• معتبر: <code>${d.fragment.valid}/${d.fragment.total}</code> — خطا: <code>${d.fragment.errors}</code>`,
-    `• آخرین بررسی: ${dateTime(d.fragment.last_checked)}`,
   ].join('\n');
 }
 
@@ -212,21 +195,6 @@ export async function gramText(env: WorkerEnv): Promise<string> {
   ].join('\n');
 }
 
-export async function fragmentText(env: WorkerEnv): Promise<string> {
-  const rows = await listFragmentPrices(env);
-  if (rows.length === 0) {
-    return '<b>🧩 قیمت‌های Fragment</b>\n\nموردی ثبت نشده است. از پنل وب استفاده کنید.';
-  }
-  const lines = ['<b>🧩 قیمت‌های Fragment</b>', ''];
-  for (const r of rows) {
-    const flag = r.is_valid ? '✅' : '❌';
-    const src = r.source === 'manual' ? ' (دستی)' : '';
-    lines.push(`${flag} <b>${h(r.product_key)}</b> — <code>${fmt(r.cost_gram)}</code> گرام / <code>${fmt(r.cost_toman)}</code> تومان${src}`);
-    if (r.last_error) lines.push(`   ⚠️ ${h(r.last_error)}`);
-  }
-  return lines.join('\n');
-}
-
 export async function customersText(env: WorkerEnv): Promise<string> {
   const cs = await listCustomers(env, 20);
   if (cs.length === 0) return '<b>👥 مشتریان</b>\n\nموردی وجود ندارد.';
@@ -262,10 +230,7 @@ const HELP_TEXT = [
   '<code>/orders</code> — ۱۰ سفارش اخیر',
   '<code>/pending</code> — سفارش‌های در انتظار',
   '<code>/gram</code> — نرخ گرام و اقتصاد آن',
-  '<code>/refreshgram</code> — به‌روزرسانی از نوبیتکس',
   '<code>/setgram 123456</code> — تعیین دستی نرخ گرام',
-  '<code>/fragment</code> — جدول قیمت‌های Fragment',
-  '<code>/syncfragment</code> — همگام‌سازی مجدد Fragment',
   '<code>/customers</code> — مشتریان اخیر',
   '<code>/logs</code> — فعالیت‌های مدیر',
 ].join('\n');
@@ -359,16 +324,6 @@ export async function handleAdminCommand(
       return;
     }
 
-    case '/refreshgram': {
-      const fetched = await fetchGramRate(env);
-      const stored = await storeGramRate(env, fetched);
-      await logAdmin(env, adminLogLabel(chatId), 'به‌روزرسانی نرخ گرام (تلگرام)', stored.source);
-      await sendMessage(env, chatId, await gramText(env), {
-        parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
-      return;
-    }
-
     case '/setgram': {
       const price = Number(args[0]);
       if (!Number.isFinite(price) || price <= 0) {
@@ -379,22 +334,6 @@ export async function handleAdminCommand(
       await logAdmin(env, adminLogLabel(chatId), 'تنظیم دستی نرخ گرام (تلگرام)', String(price));
       await sendMessage(env, chatId, await gramText(env), {
         parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
-      return;
-    }
-
-    case '/fragment': {
-      await sendMessage(env, chatId, await fragmentText(env), {
-        parse_mode: 'HTML', reply_markup: fragmentKeyboard(),
-      });
-      return;
-    }
-
-    case '/syncfragment': {
-      const r = await syncFragmentPrices(env);
-      await logAdmin(env, adminLogLabel(chatId), 'همگام‌سازی Fragment (تلگرام)', `updated=${r.updated} failed=${r.failed}`);
-      await sendMessage(env, chatId, await fragmentText(env), {
-        parse_mode: 'HTML', reply_markup: fragmentKeyboard(),
       });
       return;
     }
@@ -453,32 +392,6 @@ export async function handleAdminCallback(
     if (data === 'adm:gram') {
       await editMessageText(env, chatId, messageId, await gramText(env), {
         parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
-      return;
-    }
-
-    if (data === 'adm:refreshgram') {
-      const fetched = await fetchGramRate(env);
-      const stored = await storeGramRate(env, fetched);
-      await logAdmin(env, adminLogLabel(chatId), 'به‌روزرسانی نرخ گرام (تلگرام)', stored.source);
-      await editMessageText(env, chatId, messageId, await gramText(env), {
-        parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
-      return;
-    }
-
-    if (data === 'adm:fragment') {
-      await editMessageText(env, chatId, messageId, await fragmentText(env), {
-        parse_mode: 'HTML', reply_markup: fragmentKeyboard(),
-      });
-      return;
-    }
-
-    if (data === 'adm:syncfragment') {
-      const r = await syncFragmentPrices(env);
-      await logAdmin(env, adminLogLabel(chatId), 'همگام‌سازی Fragment (تلگرام)', `updated=${r.updated} failed=${r.failed}`);
-      await editMessageText(env, chatId, messageId, await fragmentText(env), {
-        parse_mode: 'HTML', reply_markup: fragmentKeyboard(),
       });
       return;
     }

@@ -33,7 +33,6 @@ export type ApiResult<T = unknown> = ApiOk<T> | ApiErr;
 export interface StoreSettings {
   gram_min_buy: number;
   gram_transfer_fee: number;
-  price_update_minutes: number;
   shop_name: string;
   shop_tagline: string;
 }
@@ -51,7 +50,7 @@ export interface GramRateCurrent {
 
 // ── Products ────────────────────────────────────────────────────────────────
 export type ProfitMethod = 'percent' | 'fixed' | 'tiered' | 'manual';
-export type CostSource = 'fragment' | 'manual' | 'stars' | 'labor' | 'gram' | 'reaction';
+export type CostSource = 'manual' | 'stars' | 'labor' | 'gram' | 'reaction';
 
 export interface Product {
   id: string;
@@ -150,22 +149,8 @@ export interface PricingResult {
   cost: number;
 }
 
-// ── Fragment ─────────────────────────────────────────────────────────────────
-export interface FragmentPrice {
-  product_key: string;
-  cost_gram: number;
-  cost_toman: number;
-  meta: Json;
-  auto_fetch: number;
-  source: 'fragment' | 'manual';
-  is_valid: number;
-  last_checked: number | null;
-  last_error: string | null;
-  updated_at: number;
-}
-
 export interface GramEconomics {
-  market_price_toman: number;        // raw Nobitex price (toman per gram)
+  market_price_toman: number;        // manual GRAM price (toman per gram)
   min_buy: number;                   // grams bought
   transfer_fee: number;              // gram fee
   received: number;                  // min_buy - fee

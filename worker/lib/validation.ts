@@ -44,8 +44,8 @@ export function isProfitMethod(v: unknown): v is 'percent' | 'fixed' | 'tiered' 
 }
 
 /** Strict whitelist check for cost source. */
-export function isCostSource(v: unknown): v is 'fragment' | 'manual' | 'stars' | 'labor' | 'gram' | 'reaction' {
-  return ['fragment', 'manual', 'stars', 'labor', 'gram', 'reaction'].includes(v as string);
+export function isCostSource(v: unknown): v is 'manual' | 'stars' | 'labor' | 'gram' | 'reaction' {
+  return ['manual', 'stars', 'labor', 'gram', 'reaction'].includes(v as string);
 }
 
 /** Ensure a string is safe for SQL via parameter binding (always used with ?). */
