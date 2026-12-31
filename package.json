@@ -1,0 +1,19 @@
+{
+  "name": "shahr-stars",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shahr Stars — professional Telegram services store with smart pricing, accounting, and admin panel. Backend runs on Cloudflare Workers.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "wrangler d1 execute shahre-stars --local --file=migrations/0001_init.sql",
+    "db:migrate:remote": "wrangler d1 execute shahre-stars --remote --file=migrations/0001_init.sql",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "typescript": "^5.6.3",
+    "wrangler": "^3.90.0"
+  }
+}

@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Cloudflare local development
+.wrangler/
+.wrangler.toml
+wrangler.toml.local
+
+# Local env / secrets — NEVER commit secrets
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Build artifacts
+dist/
+build/
