@@ -302,7 +302,7 @@ async function handleCallback(
   chatId: number | string,
   data: string,
   cbId: string,
-  user: { id: number; username?: string },
+  user: { id: number; username?: string; first_name?: string },
 ): Promise<void> {
   await answerCallbackQuery(env, cbId, '');
 
@@ -371,7 +371,13 @@ async function handleCallback(
     await showMainMenu(env, chatId);
     return;
   }
-  void user;
+
+  // Back from the category menu to the persistent home keyboard.
+  if (data === 'menu:welcome') {
+    await clearState(env, chatId);
+    await sendWelcome(env, chatId, user.first_name, isAdminTelegram(env, user.id));
+    return;
+  }
 }
 
 /** Entry point used by the webhook. Returns the HTTP status to acknowledge. */
@@ -420,7 +426,7 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
         }
         return { status: 200, handled: true };
       }
-      await handleCallback(env, chatId, cb.data, cb.id, { id: cb.from.id, username: cb.from.username });
+      await handleCallback(env, chatId, cb.data, cb.id, { id: cb.from.id, username: cb.from.username, first_name: cb.from.first_name });
       return { status: 200, handled: true };
     }
     return { status: 200, handled: false };
@@ -442,7 +448,7 @@ interface TelegramUpdate {
   callback_query?: {
     id: string;
     data?: string;
-    from: { id: number; username?: string };
+    from: { id: number; username?: string; first_name?: string };
     message?: { message_id: number; chat: { id: number } };
   };
 }
