@@ -149,6 +149,32 @@ export async function upsertCustomer(
   return (await first<Customer>(env, 'SELECT * FROM customers WHERE telegram_id = ?', c.telegram_id))!;
 }
 
+/** Number of rows changed by an UPDATE/DELETE. */
+async function changesOf(env: WorkerEnv, sql: string, ...params: unknown[]): Promise<number> {
+  const res = await env.DB.prepare(sql).bind(...params).run();
+  return Number((res as unknown as { meta?: { changes?: number } }).meta?.changes ?? 0);
+}
+
+/** Wallet balance in toman (0 when the customer has no row yet). */
+export async function getBalanceToman(env: WorkerEnv, telegramId: number): Promise<number> {
+  const c = await getCustomer(env, telegramId);
+  return Number(c?.balance_toman ?? 0);
+}
+
+/** Add to the wallet balance. */
+export async function creditBalance(env: WorkerEnv, telegramId: number, amount: number): Promise<void> {
+  await run(env, 'UPDATE customers SET balance_toman = balance_toman + ?, updated_at = ? WHERE telegram_id = ?',
+    amount, now(), telegramId);
+}
+
+/** Take `amount` from the wallet only if the balance covers it. Returns true when taken. */
+export async function debitIfEnough(env: WorkerEnv, telegramId: number, amount: number): Promise<boolean> {
+  const n = await changesOf(env,
+    'UPDATE customers SET balance_toman = balance_toman - ?, updated_at = ? WHERE telegram_id = ? AND balance_toman >= ?',
+    amount, now(), telegramId, amount);
+  return n === 1;
+}
+
 /** Store the customer's verified phone number (E.164, e.g. +4915112345678). */
 export async function setCustomerPhone(env: WorkerEnv, telegramId: number, phone: string): Promise<void> {
   await run(env, 'UPDATE customers SET phone = ?, updated_at = ? WHERE telegram_id = ?', phone, now(), telegramId);

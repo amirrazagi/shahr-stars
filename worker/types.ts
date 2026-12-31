@@ -29,6 +29,9 @@ export interface StoreSettings {
   gram_transfer_fee: number;
   shop_name: string;
   shop_tagline: string;
+  topup_card_number: string;
+  topup_card_holder: string;
+  topup_min_toman: number;
 }
 
 // ── Gram rate ───────────────────────────────────────────────────────────────

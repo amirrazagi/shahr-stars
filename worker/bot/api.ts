@@ -126,6 +126,12 @@ export async function editMessageText(
   return !!r;
 }
 
+/** Copy any message (photo, document, text) from one chat to another, without the forward header. */
+export async function copyMessage(env: WorkerEnv, chatId: number | string, fromChatId: number | string, messageId: number): Promise<boolean> {
+  const r = await call(env, 'copyMessage', { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId });
+  return !!r;
+}
+
 export async function sendPhoto(env: WorkerEnv, chatId: number | string, photo: string, caption?: string): Promise<boolean> {
   const r = await call(env, 'sendPhoto', { chat_id: chatId, photo, caption });
   return !!r;
