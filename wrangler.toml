@@ -36,6 +36,13 @@ binding = "CACHE"
 id = "ce2dc54ee2624417adc834081bb807f5"
 preview_id = "ce2dc54ee2624417adc834081bb807f5"
 
+# ── Admin panel static assets ────────────────────────────────────────────────
+# The admin panel is served as static assets. API/webhook routes are handled by
+# the Worker below; every other request falls through to these assets.
+[assets]
+directory = "admin-panel"
+not_found_handling = "single-page-application"
+
 # ── Non-sensitive configuration (safe to keep in Git) ────────────────────────
 # Secrets are NOT stored here. Only safe defaults / feature flags.
 [vars]

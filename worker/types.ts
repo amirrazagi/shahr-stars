@@ -3,9 +3,15 @@
  */
 
 // ── Environment bindings ────────────────────────────────────────────────────
+/** Minimal structural type for the Workers Static Assets binding. */
+export interface Assets {
+  fetch(request: Request): Promise<Response>;
+}
+
 export interface WorkerEnv {
   DB: D1Database;
   CACHE: KVNamespace;
+  ASSETS: Assets;
   SMTP?: unknown;
 }
 
