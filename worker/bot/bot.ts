@@ -30,6 +30,7 @@ import {
 } from '../db/queries.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost, starsTotal } from '../pricing/engine.js';
 import { getStarsUnitPrice } from '../config.js';
+import { invoiceRichHtml } from './invoice.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -323,6 +324,19 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     state.orderId = order.id;
     await setState(env, chatId, state);
   }
+
+  // Table invoice (rich message). Falls back to the plain bold invoice if the server refuses it.
+  const invoice = invoiceRichHtml({
+    title: `فاکتور خرید ${product.name}`,
+    quantity: qty,
+    orderId: order.id,
+    total: order.total_price,
+    recipient: order.recipient ?? 'حساب خودتان',
+    confirmData: `pay:${order.id}`,
+    cancelData: 'cancel',
+  });
+  if (await sendRichMessage(env, chatId, invoice, { flow: true })) return;
+  console.warn('[bot] invoice rich message rejected; sending plain invoice');
 
   const settings = await getSettings(env);
   const caption = formatInvoice({
