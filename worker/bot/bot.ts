@@ -101,12 +101,12 @@ async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<vo
     .flatMap((p) => p.split('\n'))
     .map((line) => `<p><b>${escHtml(line)}</b></p>`)
     .join('');
-  const sent = await sendRichMessage(env, chatId, introHtml + mainMenuButtonsHtml(cats));
+  const sent = await sendRichMessage(env, chatId, introHtml + mainMenuButtonsHtml(cats), { flow: true });
   if (sent) return;
   // Telegram rejected the rich message: send the same menu as a classic message.
   console.warn('[bot] sendRichMessage rejected; sending inline menu');
   await sendMessage(env, chatId, bold(MENU_INTRO.join('\n\n')),
-    { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
+    { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats), flow: true });
 }
 
 /** Intro of the Stars category; each entry is one paragraph. */
@@ -125,11 +125,11 @@ const STARS_INTRO = [
 /** Stars intro with the quantity buttons inside the message (rich message). */
 async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<void> {
   const introHtml = STARS_INTRO.map((p) => `<p><b>${escHtml(p)}</b></p>`).join('');
-  const sent = await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(starsQuantityRows()));
+  const sent = await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(starsQuantityRows()), { flow: true });
   if (sent) return;
   console.warn('[bot] sendRichMessage rejected; sending inline Stars menu');
   await sendMessage(env, chatId, bold(STARS_INTRO.join('\n\n')),
-    { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard() });
+    { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard(), flow: true });
 }
 
 /** Ask who receives the Stars: the buyer, or a @username typed without the @. */
@@ -147,10 +147,11 @@ async function sendStarsRecipient(env: WorkerEnv, chatId: number | string, qty: 
     [{ text: '↩️ بازگشت', data: 'cat:cat_stars', style: 'danger' as const }],
   ];
   const introHtml = STARS_RECIPIENT_TEXT.map((p) => `<p><b>${escHtml(p)}</b></p>`).join('');
-  if (await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(rows))) return;
+  if (await sendRichMessage(env, chatId, introHtml + richButtonRowsHtml(rows), { flow: true })) return;
   console.warn('[bot] sendRichMessage rejected; sending inline recipient menu');
   await sendMessage(env, chatId, bold(STARS_RECIPIENT_TEXT.join('\n\n')), {
     parse_mode: 'HTML',
+    flow: true,
     reply_markup: { inline_keyboard: rows.map((r) => r.map((b) => ({ text: b.text, callback_data: b.data, style: b.style }))) },
   });
 }
@@ -183,13 +184,13 @@ async function showCategory(env: WorkerEnv, chatId: number | string, categoryId:
   const title = bold(category?.name ?? 'دسته‌بندی');
   if (products.length === 0) {
     await sendMessage(env, chatId, `${title}\n\n${bold('📭 در این دسته‌بندی محصولی فعال وجود ندارد.')}`,
-      { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
+      { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats), flow: true });
     return;
   }
   const listText = products.map((p) => bold(`▪️ ${p.name} — ${fmtToman(p.sale_price)}`)).join('\n');
   await sendMessage(env, chatId,
     `${title}\n\n${listText}\n\n${bold('👈 محصول موردنظر را انتخاب کنید.')}`,
-    { parse_mode: 'HTML', reply_markup: productKeyboard(products) });
+    { parse_mode: 'HTML', reply_markup: productKeyboard(products), flow: true });
 }
 
 async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotState): Promise<void> {
@@ -400,7 +401,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     state.recipient = `@${t}`;
     state.step = 'confirm';
     await setState(env, chatId, state);
-    await sendMessage(env, chatId, bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`), { parse_mode: 'HTML' });
+    await sendMessage(env, chatId, bold(`✅ دریافت‌کننده ثبت شد: ${state.recipient}`), { parse_mode: 'HTML', flow: true });
     return;
   }
 
@@ -447,7 +448,7 @@ async function handleCallback(
     state.step = 'confirm';
     state.recipient = 'self';
     await setState(env, chatId, state);
-    await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML' });
+    await sendMessage(env, chatId, bold('✅ دریافت‌کننده: حساب خودتان ثبت شد.'), { parse_mode: 'HTML', flow: true });
     return;
   }
 
@@ -470,7 +471,7 @@ async function handleCallback(
     if (product.description) parts.push(bold(product.description));
     parts.push(bold(`🔢 تعداد را وارد کنید${needsRecip ? ' (سپس نام کاربری تحویل)' : ''}.`));
     await sendMessage(env, chatId, parts.join('\n\n'),
-      { parse_mode: 'HTML', reply_markup: bottomMenuKeyboard() });
+      { parse_mode: 'HTML', reply_markup: bottomMenuKeyboard(), flow: true });
     return;
   }
 
