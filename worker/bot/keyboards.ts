@@ -12,13 +12,11 @@ export const REPLY_LABELS = {
   support: '📞 پشتیبانی',
   orders: '📦 پیگیری سفارش',
   trust: '❓ چطوری می‌توانم به شما اعتماد کنم؟',
-  adminPanel: '🛠 پنل مدیریت',
 } as const;
 
 /** Persistent keyboard shown under the chat box after /start. */
-export function customerReplyKeyboard(isAdmin = false): unknown {
+export function customerReplyKeyboard(): unknown {
   const b = (text: string, style: 'primary' | 'success' | 'danger') => ({ text, style });
-  const adminRow = isAdmin ? [[b(REPLY_LABELS.adminPanel, 'primary')]] : [];
   return {
     keyboard: [
       [b(REPLY_LABELS.buy, 'success')],
@@ -26,7 +24,6 @@ export function customerReplyKeyboard(isAdmin = false): unknown {
       [b(REPLY_LABELS.referral, 'danger')],
       [b(REPLY_LABELS.support, 'primary'), b(REPLY_LABELS.orders, 'primary')],
       [b(REPLY_LABELS.trust, 'danger')],
-      ...adminRow,
     ],
     resize_keyboard: true,
     is_persistent: true,
