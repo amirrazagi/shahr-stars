@@ -7,6 +7,7 @@ import { getSettings } from '../config.js';
 import { first } from '../db/d1.js';
 import { pendingOrderCount } from '../db/queries.js';
 import { getCurrentGramRate } from '../pricing/gram.js';
+import { listFragmentPrices } from '../pricing/fragment.js';
 import { getEffectiveGramCost } from '../pricing/engine.js';
 import { getAccountingSummary } from '../pricing/accounting.js';
 
@@ -23,6 +24,12 @@ export interface DashboardSummary {
     min_buy: number;
     transfer_fee: number;
     received: number;
+  };
+  fragment: {
+    total: number;
+    valid: number;
+    errors: number;
+    last_checked: number;
   };
   counts: {
     customers: number;
@@ -45,6 +52,11 @@ export async function buildDashboard(env: WorkerEnv): Promise<DashboardSummary> 
   const summary = await getAccountingSummary(env, 90);
   const pending = await pendingOrderCount(env);
 
+  const fragRows = await listFragmentPrices(env);
+  const fragValid = fragRows.filter((f) => f.is_valid).length;
+  const fragErrors = fragRows.filter((f) => f.last_error).length;
+  const fragLastCheck = fragRows.reduce((m, f) => Math.max(m, f.last_checked ?? 0), 0);
+
   const customers = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM customers');
   const orders = await first<{ c: number }>(env, 'SELECT COUNT(*) AS c FROM orders');
 
@@ -61,6 +73,12 @@ export async function buildDashboard(env: WorkerEnv): Promise<DashboardSummary> 
       min_buy: gram.min_buy,
       transfer_fee: gram.transfer_fee,
       received: gram.received,
+    },
+    fragment: {
+      total: fragRows.length,
+      valid: fragValid,
+      errors: fragErrors,
+      last_checked: fragLastCheck,
     },
     counts: {
       customers: customers?.c ?? 0,

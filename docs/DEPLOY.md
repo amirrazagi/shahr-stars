@@ -25,7 +25,7 @@ Cloudflare Workers supports اتصال مستقیم به GitHub و انتشار 
    - **Configuration file**: `wrangler.toml`
    - **Build command**: (احتمالاً لازم نیست؛ wrangler handle TypeScript)
 6. مخزن را **Connect** کنید.
-7. Cloudflare به‌صورت خودکار wrangler.toml را می‌خواند و Workers، D1، KV و Assets را بر اساس آن می‌سازد.
+7. Cloudflare به‌صورت خودکار wrangler.toml را می‌خواند و Workers، D1، KV، Cron و Assets را بر اساس آن می‌سازد.
 
 ### تنظیم خودکار Secrets در GitHub Actions/Cloudflare
 
@@ -39,6 +39,7 @@ Cloudflare Workers می‌تواند Secrets را از طریق **Cloudflare Sec
 
 - **D1**: `DB` → `shahre-stars` (`02c98f7b-05d3-4ac8-8622-42bb69b53579`)
 - **KV**: `CACHE` → `shahr-stars` (`ce2dc54ee2624417adc834081bb807f5`)
+- **Cron**: `*/5 * * * *`
 - **Assets**: `admin-panel/`
 
 اگر از اتصال GitHub استفاده می‌کنید، این فایل را تغییر ندهید؛ Cloudflare از همان متغیرها استفاده می‌کند.
@@ -72,7 +73,7 @@ https://<worker-name>.<subdomain>.workers.dev/
 
 1. `curl https://<worker-name>.<subdomain>.workers.dev/api/health` → باید `{"ok":true,...}` برجای بگذارد.
 2. پنل مدیریت را باز کرده و با رمز مدیر وارد شوید.
-3. در بخش نرخ گرام، یک نرخ دستی ثبت کنید تا قیمت‌گذاری فعال شود.
+3. دکمه **به‌روزرسانی نرخ گرام** را کلیک کنید تا اتصال به نوبیتکس بررسی شود.
 4. با ربات تلگرام `/start` را بفرستید.
 
 ## نسخه‌برداری (Backup)

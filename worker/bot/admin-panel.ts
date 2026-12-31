@@ -2,7 +2,7 @@
  * Owner-only control panel inside the Telegram bot.
  *
  * Covers the same capabilities as the web admin panel: dashboard, orders,
- * gram rate and purchases, products (active, stock, price,
+ * gram rate and purchases, Fragment prices, products (active, stock, price,
  * name, profit), categories, accounting, transactions and CSV export,
  * customers, logs, settings and bulk price recalculation.
  *
@@ -18,14 +18,17 @@ import {
   adjustStock, getCategory, getOrder, getProduct, listCategories, listProducts, logAdmin,
   setProductActive, updateCategory, updateProduct,
 } from '../db/queries.js';
-import { gramHistory, setGramRateManual } from '../pricing/gram.js';
+import { fetchGramRate, gramHistory, setGramRateManual, storeGramRate } from '../pricing/gram.js';
+import {
+  listFragmentPrices, setFragmentAutoFetch, setFragmentPriceManual, syncFragmentPrices,
+} from '../pricing/fragment.js';
 import { computeProductPricing } from '../pricing/engine.js';
 import {
   addGramLot, exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions,
 } from '../pricing/accounting.js';
 import { editMessageText, escHtml, sendDocument, sendMessage } from './api.js';
 import {
-  adminKeyboard, customersText, gramText, logsText, orderKeyboard, orderText,
+  adminKeyboard, customersText, fragmentText, gramText, logsText, orderKeyboard, orderText,
 } from './admin.js';
 
 // ── Pending text input ──────────────────────────────────────────────────────
@@ -33,6 +36,7 @@ import {
 type Pending =
   | { action: 'gramset' }
   | { action: 'gramlot' }
+  | { action: 'fragedit'; key: string }
   | { action: 'pstockset'; id: string }
   | { action: 'pname'; id: string }
   | { action: 'pprofit'; id: string }
@@ -52,10 +56,11 @@ export async function cancelAdminInput(env: WorkerEnv, chatId: number | string):
 const SETTING_LABELS: Record<string, string> = {
   gram_min_buy: 'حداقل خرید گرام',
   gram_transfer_fee: 'کارمزد انتقال گرام',
+  price_update_minutes: 'فاصلهٔ به‌روزرسانی قیمت (دقیقه)',
   shop_name: 'نام فروشگاه',
   shop_tagline: 'شعار فروشگاه',
 };
-const NUMERIC_SETTINGS = new Set(['gram_min_buy', 'gram_transfer_fee']);
+const NUMERIC_SETTINGS = new Set(['gram_min_buy', 'gram_transfer_fee', 'price_update_minutes']);
 
 /** Parse a number, accepting Persian/Arabic digits and thousand separators. */
 function parseNum(raw: string): number | null {
@@ -165,9 +170,26 @@ async function gramScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }
     text: await gramText(env),
     kb: {
       inline_keyboard: [
+        [{ text: '🔄 به‌روزرسانی از نوبیتکس', callback_data: 'adm:refreshgram' }],
         [{ text: '✏️ تنظیم دستی نرخ', callback_data: 'adm:gramset' }],
         [{ text: '🧾 ثبت خرید گرام', callback_data: 'adm:gramlot' }],
         [{ text: '📜 تاریخچهٔ نرخ', callback_data: 'adm:gramhist' }, home],
+      ],
+    },
+  };
+}
+
+async function fragmentScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
+  const rows = await listFragmentPrices(env);
+  return {
+    text: await fragmentText(env),
+    kb: {
+      inline_keyboard: [
+        ...rows.map((r) => [
+          { text: `✏️ ${r.product_key}`, callback_data: `adm:fragedit:${r.product_key}` },
+          { text: `${r.auto_fetch ? '🤖 خودکار' : '✋ دستی'}`, callback_data: `adm:fragauto:${r.product_key}` },
+        ]),
+        [{ text: '🔄 همگام‌سازی', callback_data: 'adm:syncfragment' }, home],
       ],
     },
   };
@@ -361,6 +383,14 @@ export async function handleAdminPanelCallback(
       await render(env, chatId, messageId, s.text, s.kb);
       return true;
     }
+    case 'refreshgram': {
+      const fetched = await fetchGramRate(env);
+      await storeGramRate(env, fetched);
+      await logAdmin(env, actor, 'به‌روزرسانی نرخ گرام (تلگرام)', fetched.source);
+      const s = await gramScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
+      return true;
+    }
     case 'gramset': {
       await setPending(env, chatId, { action: 'gramset' });
       await render(env, chatId, messageId, '<b>✏️ نرخ دستی گرام را (به تومان) بفرستید.</b>\nبرای لغو /cancel.', BACK_ONLY);
@@ -374,6 +404,33 @@ export async function handleAdminPanelCallback(
     }
     case 'gramhist': {
       await render(env, chatId, messageId, await gramHistoryText(env), BACK_ONLY);
+      return true;
+    }
+    case 'fragment': {
+      const s = await fragmentScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
+      return true;
+    }
+    case 'syncfragment': {
+      const r = await syncFragmentPrices(env);
+      await logAdmin(env, actor, 'همگام‌سازی Fragment (تلگرام)', `updated=${r.updated} failed=${r.failed}`);
+      const s = await fragmentScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
+      return true;
+    }
+    case 'fragedit': {
+      await setPending(env, chatId, { action: 'fragedit', key: a });
+      await render(env, chatId, messageId, `<b>✏️ قیمت دستی «${escHtml(a)}» را (به گرام) بفرستید.</b>\nبرای لغو /cancel.`, BACK_ONLY);
+      return true;
+    }
+    case 'fragauto': {
+      const row = (await listFragmentPrices(env)).find((r) => r.product_key === a);
+      if (row) {
+        await setFragmentAutoFetch(env, a, !row.auto_fetch);
+        await logAdmin(env, actor, 'تغییر حالت خودکار Fragment (تلگرام)', a);
+      }
+      const s = await fragmentScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
       return true;
     }
     case 'find': {
@@ -439,6 +496,13 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       await addGramLot(env, { purchasedAmount: grams, costToman: cost, gramPrice: price });
       await logAdmin(env, actor, 'ثبت خرید گرام (تلگرام)', `${grams} گرام`);
       return done(`<b>🧾 خرید ${fmt(grams)} گرام ثبت شد.</b>`);
+    }
+    case 'fragedit': {
+      const n = parseNum(t);
+      if (n === null || n <= 0) return invalid('قیمت نامعتبر است.');
+      await setFragmentPriceManual(env, pending.key, n);
+      await logAdmin(env, actor, 'تنظیم دستی قیمت Fragment (تلگرام)', pending.key);
+      return done(await fragmentText(env), adminKeyboard());
     }
     case 'pstockset': {
       const n = parseNum(t);

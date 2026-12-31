@@ -4,6 +4,7 @@
  * Cost basis → profit method → rounded sale price.
  *
  * Cost basis sources:
+ *   - fragment: purchase price in GRAM (from Fragment), × effective gram cost
  *   - stars:    star consumption cost (gram consumed × effective gram cost)
  *   - reaction: star cost + execution fee
  *   - labor:    fixed labor cost (manual)
@@ -169,6 +170,11 @@ export async function computeProductPricing(
   let costToman = product.cost_toman ?? 0;
 
   switch (product.cost_source) {
+    case 'fragment': {
+      // cost_gram is the Fragment price in GRAM/TON. Convert via effective gram cost.
+      costToman = (product.cost_gram ?? 0) * gram.weighted_avg_cost_per_gram;
+      break;
+    }
     case 'stars':
     case 'reaction': {
       // star consumption: gram_amount grams of star cost × effective gram cost

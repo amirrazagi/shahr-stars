@@ -9,6 +9,7 @@ import { all, run } from './db/d1.js';
 const DEFAULTS: StoreSettings = {
   gram_min_buy: 1.4,
   gram_transfer_fee: 0.04,
+  price_update_minutes: 5,
   shop_name: 'Shahr Stars',
   shop_tagline: 'فروشگاه هوشمند خدمات تلگرام',
 };
@@ -28,6 +29,7 @@ export async function getSettings(env: WorkerEnv): Promise<StoreSettings> {
   return {
     gram_min_buy: readNum('gram_min_buy', DEFAULTS.gram_min_buy),
     gram_transfer_fee: readNum('gram_transfer_fee', DEFAULTS.gram_transfer_fee),
+    price_update_minutes: readNum('price_update_minutes', DEFAULTS.price_update_minutes),
     shop_name: map.get('shop_name') ?? DEFAULTS.shop_name,
     shop_tagline: map.get('shop_tagline') ?? DEFAULTS.shop_tagline,
   };
@@ -39,6 +41,17 @@ export async function setSetting(env: WorkerEnv, key: string, value: string): Pr
     `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     key, value, Math.floor(Date.now() / 1000));
+}
+
+/** Feature flags / base URLs resolved from env with sane defaults. */
+export function fragmentBaseUrl(env: WorkerEnv): string {
+  return (env as unknown as { FRAGMENT_BASE_URL?: string }).FRAGMENT_BASE_URL
+    || 'https://fragment.com';
+}
+
+export function nobitexBaseUrl(env: WorkerEnv): string {
+  return (env as unknown as { NOBITEX_BASE_URL?: string }).NOBITEX_BASE_URL
+    || 'https://apiv2.nobitex.ir';
 }
 
 /** Secret getter that never throws — returns '' when unset. */

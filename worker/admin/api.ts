@@ -15,7 +15,13 @@ import {
   listOrders, getOrder, updateOrderStatus, pendingOrderCount, listCustomers,
 } from '../db/queries.js';
 import { getSettings, setSetting } from '../config.js';
-import { getCurrentGramRate, setGramRateManual, gramHistory } from '../pricing/gram.js';
+import {
+  getCurrentGramRate, fetchGramRate, storeGramRate, setGramRateManual,
+} from '../pricing/gram.js';
+import {
+  syncFragmentPrices, setFragmentPriceManual, setFragmentAutoFetch, listFragmentPrices,
+  fragmentHistory, FRAGMENT_PRODUCTS,
+} from '../pricing/fragment.js';
 import { getEffectiveGramCost, computeProductPricing } from '../pricing/engine.js';
 import {
   recordTransaction, getAccountingSummary, listTransactions, exportTransactionsCsv, exportOrdersCsv, addGramLot,
@@ -212,7 +218,8 @@ export async function handleAdminApi(env: WorkerEnv, req: Request, url: URL): Pr
     if (path === '/api/admin/pricing' && method === 'GET') {
       const gram = await getEffectiveGramCost(env);
       const current = await getCurrentGramRate(env);
-      return ok({ gram, current });
+      const frag = await listFragmentPrices(env);
+      return ok({ gram, current, fragment: frag });
     }
     if (path === '/api/admin/pricing/gram' && method === 'POST') {
       const body = await readJson<{ price?: number }>(req);
@@ -221,9 +228,49 @@ export async function handleAdminApi(env: WorkerEnv, req: Request, url: URL): Pr
       await logAdmin(env, 'admin', 'تنظیم دستی نرخ گرام', String(price));
       return ok(result);
     }
+    if (path === '/api/admin/pricing/gram/refresh' && method === 'POST') {
+      const fetched = await fetchGramRate(env);
+      const stored = await storeGramRate(env, fetched);
+      await logAdmin(env, 'admin', 'به‌روزرسانی نرخ گرام', fetched.source);
+      return ok(stored);
+    }
     if (path === '/api/admin/pricing/gram/history' && method === 'GET') {
       const limit = Number(url.searchParams.get('limit') ?? 50);
-      return ok(await gramHistory(env, limit));
+      return ok(await env.DB.prepare(
+        `SELECT * FROM gram_rate_history ORDER BY created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 200)}`,
+      ).all());
+    }
+
+    // ── Pricing: Fragment ────────────────────────────────────────────────────
+    if (path === '/api/admin/pricing/fragment' && method === 'GET') {
+      return ok(await listFragmentPrices(env));
+    }
+    if (path === '/api/admin/pricing/fragment' && method === 'POST') {
+      const body = await readJson<{ product_key?: string; cost_gram?: number; auto_fetch?: boolean }>(req);
+      if (!isNonEmptyString(body.product_key)) throw new HttpError(' کلید محصول الزامی است', 400);
+      const result = await syncFragmentPrices(env);
+      if (body.auto_fetch !== undefined) await setFragmentAutoFetch(env, body.product_key, body.auto_fetch);
+      await logAdmin(env, 'admin', 'به‌روزرسانی قیمت Fragment', body.product_key);
+      return ok(result);
+    }
+    const fragKeyMatch = path.match(/^\/api\/admin\/pricing\/fragment\/([^/]+)$/);
+    if (fragKeyMatch) {
+      const key = fragKeyMatch[1];
+      if (method === 'PUT') {
+        const body = await readJson<{ cost_gram?: number; auto_fetch?: boolean; meta?: unknown }>(req);
+        if (body.cost_gram !== undefined) {
+          const price = await setFragmentPriceManual(env, key, toDecimal(body.cost_gram, 'cost_gram'), body.meta);
+          await logAdmin(env, 'admin', 'تنظیم دستی قیمت Fragment', key);
+          return ok(price);
+        }
+        if (body.auto_fetch !== undefined) {
+          await setFragmentAutoFetch(env, key, body.auto_fetch);
+          return ok({ auto_fetch: body.auto_fetch });
+        }
+      }
+      if (method === 'GET' && url.searchParams.get('history')) {
+        return ok(await fragmentHistory(env, key, 50));
+      }
     }
 
     // ── Orders ────────────────────────────────────────────────────────────────
@@ -318,6 +365,11 @@ export async function handleAdminApi(env: WorkerEnv, req: Request, url: URL): Pr
     // ── Admin logs ────────────────────────────────────────────────────────────
     if (path === '/api/admin/logs' && method === 'GET') {
       return ok(await listAdminLogs(env, 100));
+    }
+
+    // ── Fragment catalog (known keys) ────────────────────────────────────────
+    if (path === '/api/admin/fragment/catalog' && method === 'GET') {
+      return ok(FRAGMENT_PRODUCTS);
     }
 
     return fail('เส้นทาง یافت نشد', 'not_found', 404);
