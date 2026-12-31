@@ -1,21 +1,27 @@
 /**
  * Telegram bot — customer-facing order flow.
  *
+ * /start shows ONE welcome message with a persistent reply keyboard. Its
+ * buttons open the shop, account, orders, support and info sections.
+ *
  * State machine (per chat, persisted in KV):
  *   menu → products → details(qty) → [recipient] → confirm(invoice) → pay
  *
  * Prices are LOCKED into the order at invoice time so later rate changes never
  * alter an already-placed order (per project spec).
+ *
+ * All customer-facing messages are bold HTML (see bold() in api.ts).
  */
 import type { Order, Product, WorkerEnv } from '../types.js';
 import { getSettings } from '../config.js';
 import { genId } from '../lib/crypto.js';
 import { isAdminTelegram } from '../lib/admin.js';
 import {
-  answerCallbackQuery, editMessageText, formatInvoice, mdv2, sendMessage,
+  answerCallbackQuery, bold, editMessageText, formatInvoice, sendMessage,
 } from './api.js';
 import {
-  bottomMenuKeyboard, mainMenuKeyboard, orderStatusText, productKeyboard,
+  bottomMenuKeyboard, customerReplyKeyboard, mainMenuKeyboard, orderStatusText, productKeyboard,
+  REPLY_LABELS,
 } from './keyboards.js';
 import {
   createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
@@ -61,32 +67,39 @@ async function refreshProduct(env: WorkerEnv, p: Product): Promise<Product> {
   return { ...p, cost_toman: pricing.cost_toman, sale_price: pricing.sale_price };
 }
 
+const fmtToman = (n: number | null | undefined): string =>
+  `${Math.round(Number(n ?? 0)).toLocaleString('fa-IR')} تومان`;
+
+async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName?: string): Promise<void> {
+  await sendMessage(env, chatId,
+    bold(`👋 سلام ${firstName ?? 'کاربر'}!\nبه Shahr Stars خوش آمدید.\n👈 یکی از گزینه‌های پایین صفحه را انتخاب کنید.`),
+    { parse_mode: 'HTML', reply_markup: customerReplyKeyboard() });
+}
+
 async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<void> {
   const cats = await listCategories(env, true);
-  await sendMessage(
-    env, chatId,
-    `*${mdv2('Shahr Stars')}*\n${mdv2('فروشگاه هوشمند خدمات تلگرام')}\n\n👈 برای شروع، دسته‌بندی موردنظر را انتخاب کنید\\.`,
-    { parse_mode: 'MarkdownV2', reply_markup: mainMenuKeyboard(cats) },
-  );
+  await sendMessage(env, chatId, bold('🛒 دسته‌بندی موردنظر را انتخاب کنید.'),
+    { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
 }
 
 async function showCategory(env: WorkerEnv, chatId: number | string, categoryId: string): Promise<void> {
   const cats = await listCategories(env, true);
   const category = cats.find((c) => c.id === categoryId);
-  let products = await listProducts(env, { categoryId, activeOnly: true });
+  const products = await listProducts(env, { categoryId, activeOnly: true });
   // refresh prices for display
   for (let i = 0; i < products.length; i++) {
     products[i] = await refreshProduct(env, products[i]);
   }
-  const header = `*${mdv2(category?.name ?? 'دسته‌بندی')}*\n\n`;
+  const title = bold(category?.name ?? 'دسته‌بندی');
   if (products.length === 0) {
-    await sendMessage(env, chatId, `${header}📭 در این دسته‌بندی محصولی فعال وجود ندارد\\.`,
-      { parse_mode: 'MarkdownV2', reply_markup: mainMenuKeyboard(cats) });
+    await sendMessage(env, chatId, `${title}\n\n${bold('📭 در این دسته‌بندی محصولی فعال وجود ندارد.')}`,
+      { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
     return;
   }
-  const listText = products.map((p) => `\u{25AA} ${mdv2(p.name)} — ${Math.round(p.sale_price ?? 0).toLocaleString('fa-IR')} تومان`).join('\n');
-  await sendMessage(env, chatId, `${header}${listText}\n\n👈 محصول موردنظر را انتخاب کنید\\.`,
-    { parse_mode: 'MarkdownV2', reply_markup: productKeyboard(products) });
+  const listText = products.map((p) => bold(`▪️ ${p.name} — ${fmtToman(p.sale_price)}`)).join('\n');
+  await sendMessage(env, chatId,
+    `${title}\n\n${listText}\n\n${bold('👈 محصول موردنظر را انتخاب کنید.')}`,
+    { parse_mode: 'HTML', reply_markup: productKeyboard(products) });
 }
 
 async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotState): Promise<void> {
@@ -94,12 +107,12 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
   let product = await getProductById(env, state.productId);
   if (!product) {
     await clearState(env, chatId);
-    await sendMessage(env, chatId, '❌ محصول یافت نشد.');
+    await sendMessage(env, chatId, bold('❌ محصول یافت نشد.'), { parse_mode: 'HTML' });
     return;
   }
   product = await refreshProduct(env, product);
   const qty = state.quantity ?? 1;
-  const { total, unitPrice, cost, profit } = computeOrderTotal(product, qty);
+  const { total, unitPrice, cost } = computeOrderTotal(product, qty);
 
   // Lock the order into the DB at invoice time.
   let order = state.orderId ? await getOrder(env, state.orderId) : null;
@@ -137,7 +150,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     status: '🟡 در انتظار پرداخت',
   });
   await sendMessage(env, chatId, caption, {
-    parse_mode: 'MarkdownV2',
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [
         [{ text: '✅ تأیید و ثبت نهایی', callback_data: `pay:${order.id}` }],
@@ -151,22 +164,88 @@ async function getProductById(env: WorkerEnv, id: string): Promise<Product | nul
   return first<Product>(env, 'SELECT * FROM products WHERE id = ?', id);
 }
 
+// ── Sections opened from the reply keyboard or inline buttons ───────────────
+
+async function sendAccount(env: WorkerEnv, chatId: number | string, user: { id: number; username?: string; first_name?: string }): Promise<void> {
+  const orders = await getOrdersByTelegram(env, user.id);
+  const count = `${orders.length}${orders.length >= 20 ? '+' : ''}`;
+  await sendMessage(env, chatId,
+    bold(`👤 حساب کاربری\nنام: ${user.first_name ?? '—'}\nنام کاربری: ${user.username ? '@' + user.username : 'ندارد'}\nشناسه تلگرام: ${user.id}\nتعداد سفارش‌ها: ${count}`),
+    { parse_mode: 'HTML' });
+}
+
+async function sendOrders(env: WorkerEnv, chatId: number | string, telegramId: number): Promise<void> {
+  const orders = await getOrdersByTelegram(env, telegramId);
+  if (orders.length === 0) {
+    await sendMessage(env, chatId, bold('🧾 شما هنوز سفارشی ثبت نکرده‌اید.'), { parse_mode: 'HTML' });
+    return;
+  }
+  const text = orders.map((o) => bold(
+    `▪️ ${o.product_name ?? ''}\nوضعیت: ${orderStatusText(o)}\nمبلغ: ${fmtToman(o.total_price)}\nشماره: ${o.id}`,
+  )).join('\n\n');
+  await sendMessage(env, chatId, `${bold('🧾 سفارش‌های من')}\n\n${text}`, { parse_mode: 'HTML' });
+}
+
+async function sendSupport(env: WorkerEnv, chatId: number | string): Promise<void> {
+  await sendMessage(env, chatId,
+    bold('📞 پشتیبانی\nبرای کمک، همین‌جا پیام بدهید. ما در کوتاه‌ترین زمان پاسخ می‌دهیم.'),
+    { parse_mode: 'HTML' });
+}
+
+async function sendRules(env: WorkerEnv, chatId: number | string): Promise<void> {
+  await sendMessage(env, chatId,
+    bold('📜 قوانین و راهنما\n▪️ همه قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود.\n▪️ مبلغ سفارش هنگام ثبت نهایی ذخیره می‌شود.\n▪️ پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود.\n▪️ در صورت هرگونه پرسش، از پشتیبانی استفاده کنید.'),
+    { parse_mode: 'HTML' });
+}
+
+async function sendTrust(env: WorkerEnv, chatId: number | string): Promise<void> {
+  await sendMessage(env, chatId,
+    bold('❓ چطوری می‌توانم به شما اعتماد کنم؟\n▪️ قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود و در لحظهٔ ثبت سفارش قفل می‌شود.\n▪️ هر سفارش شمارهٔ مشخص دارد و وضعیتش در «پیگیری سفارش» دیده می‌شود.\n▪️ در هر مرحله می‌توانید از پشتیبانی کمک بگیرید.'),
+    { parse_mode: 'HTML' });
+}
+
+async function sendComingSoon(env: WorkerEnv, chatId: number | string): Promise<void> {
+  await sendMessage(env, chatId, bold('⏳ این بخش به‌زودی فعال می‌شود.'), { parse_mode: 'HTML' });
+}
+
+const REPLY_ACTIONS: Record<string, string> = {
+  [REPLY_LABELS.buy]: 'buy',
+  [REPLY_LABELS.topup]: 'topup',
+  [REPLY_LABELS.account]: 'account',
+  [REPLY_LABELS.referral]: 'referral',
+  [REPLY_LABELS.support]: 'support',
+  [REPLY_LABELS.orders]: 'orders',
+  [REPLY_LABELS.trust]: 'trust',
+};
+
 async function handleText(env: WorkerEnv, chatId: number | string, text: string, user: { id: number; username?: string; first_name?: string }): Promise<void> {
   const state = await getState(env, chatId);
 
-  // Commands
+  // /start, /menu and "home": one welcome message with the reply keyboard.
   if (text === '/start' || text === '/menu' || text === '🏠 منوی اصلی') {
     await clearState(env, chatId);
-    await sendMessage(env, chatId, `👋 سلام ${mdv2(user.first_name ?? 'کاربر')}\\!\nبه *${mdv2('Shahr Stars')}* خوش آمدید\\.`,
-      { parse_mode: 'MarkdownV2' });
-    await showMainMenu(env, chatId);
+    await sendWelcome(env, chatId, user.first_name);
     return;
+  }
+
+  // Reply-keyboard buttons. They always win over any half-finished order step.
+  const action = REPLY_ACTIONS[text];
+  if (action) {
+    await clearState(env, chatId);
+    switch (action) {
+      case 'buy': await showMainMenu(env, chatId); return;
+      case 'account': await sendAccount(env, chatId, user); return;
+      case 'orders': await sendOrders(env, chatId, user.id); return;
+      case 'support': await sendSupport(env, chatId); return;
+      case 'trust': await sendTrust(env, chatId); return;
+      default: await sendComingSoon(env, chatId); return; // topup, referral
+    }
   }
 
   if (state.step === 'details') {
     const qty = Number(text.replace(/[^\d.]/g, ''));
     if (!qty || qty <= 0) {
-      await sendMessage(env, chatId, `❌ مقدارنامعتبر. عدد معتبر وارد کنید.`);
+      await sendMessage(env, chatId, bold('❌ مقدار نامعتبر. عدد معتبر وارد کنید.'), { parse_mode: 'HTML' });
       return;
     }
     state.quantity = qty;
@@ -175,7 +254,9 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
       if (product && needsRecipient(product)) {
         state.step = 'recipient';
         await setState(env, chatId, state);
-        await sendMessage(env, chatId, `✅ تعداد ثبت شد: ${qty}\n\n📨 برای تحویل، *نام کاربری تلگرام* (با @) را وارد کنید.`);
+        await sendMessage(env, chatId,
+          bold(`✅ تعداد ثبت شد: ${qty}\n\n📨 برای تحویل، نام کاربری تلگرام (با @) را وارد کنید.`),
+          { parse_mode: 'HTML' });
         return;
       }
     }
@@ -188,7 +269,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
   if (state.step === 'recipient') {
     const u = text.trim().replace(/[^A-Za-z0-9_@]/g, '');
     if (!u || !/^@?[A-Za-z0-9_]{3,}$/.test(u)) {
-      await sendMessage(env, chatId, `❌ نام کاربری نامعتبر است. به صورت @username وارد کنید.`);
+      await sendMessage(env, chatId, bold('❌ نام کاربری نامعتبر است. به صورت @username وارد کنید.'), { parse_mode: 'HTML' });
       return;
     }
     state.recipient = u.startsWith('@') ? u : `@${u}`;
@@ -198,8 +279,8 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     return;
   }
 
-  // default: help / main menu
-  await showMainMenu(env, chatId);
+  // default: show the welcome and keyboard again
+  await sendWelcome(env, chatId, user.first_name);
 }
 
 async function handleCallback(
@@ -226,7 +307,7 @@ async function handleCallback(
     const productId = data.slice(5);
     const product = await getProductById(env, productId);
     if (!product || !product.is_active) {
-      await sendMessage(env, chatId, '❌ محصول نامعتبر یا غیرفعال است.');
+      await sendMessage(env, chatId, bold('❌ محصول نامعتبر یا غیرفعال است.'), { parse_mode: 'HTML' });
       return;
     }
     const state = await getState(env, chatId);
@@ -237,64 +318,46 @@ async function handleCallback(
     state.recipient = undefined;
     await setState(env, chatId, state);
     const needsRecip = needsRecipient(product);
-    await sendMessage(
-      env, chatId,
-      `*${mdv2(product.name)}*\n\n${mdv2(product.description ?? '')}\n\n🔢 *تعداد* را وارد کنید${needsRecip ? ' \\(سپس نام کاربری تحویل\\)' : ''}\\.`,
-      { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() },
-    );
+    const parts = [bold(product.name)];
+    if (product.description) parts.push(bold(product.description));
+    parts.push(bold(`🔢 تعداد را وارد کنید${needsRecip ? ' (سپس نام کاربری تحویل)' : ''}.`));
+    await sendMessage(env, chatId, parts.join('\n\n'),
+      { parse_mode: 'HTML', reply_markup: bottomMenuKeyboard() });
     return;
   }
 
   if (data.startsWith('pay:')) {
     const orderId = data.slice(4);
     const order = await getOrder(env, orderId);
-    if (!order) { await sendMessage(env, chatId, '❌ سفارش یافت نشد.'); return; }
+    if (!order) { await sendMessage(env, chatId, bold('❌ سفارش یافت نشد.'), { parse_mode: 'HTML' }); return; }
     await clearState(env, chatId);
-    const settings = await getSettings(env);
     await sendMessage(env, chatId,
-      `✅ *سفارش ثبت شد*\n\n${mdv2(order.product_name ?? 'محصول')} — تعداد: ${mdv2(String(order.quantity))}\nمبلغ: \`${Math.round(order.total_price).toLocaleString('fa-IR')}\` *تومان*\nشماره سفارش: \`${order.id}\`\n\n💳 برای پرداخت، مبلغ را از طریق کیف پول یا انتقال واریز کنید و از پشتیبانی تأیید دریافت کنید\\. پس از تأیید، سفارش تحویل داده می‌شود\\.`,
-      { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
-    void settings;
+      bold(`✅ سفارش ثبت شد\n${order.product_name ?? 'محصول'} — تعداد: ${order.quantity}\nمبلغ: ${fmtToman(order.total_price)}\nشماره سفارش: ${order.id}\n\n💳 برای پرداخت، مبلغ را از طریق کیف پول یا انتقال واریز کنید و از پشتیبانی تأیید دریافت کنید. پس از تأیید، سفارش تحویل داده می‌شود.`),
+      { parse_mode: 'HTML' });
     return;
   }
 
   if (data === 'cancel') {
     await clearState(env, chatId);
-    await sendMessage(env, chatId, '⛔ رد شد. به منوی اصلی بازگشتید.', { reply_markup: bottomMenuKeyboard() });
+    await sendMessage(env, chatId, bold('⛔ رد شد. به منوی اصلی بازگشتید.'), { parse_mode: 'HTML' });
     return;
   }
 
   if (data === 'menu:orders') {
     await clearState(env, chatId);
-    const orders = await getOrdersByTelegram(env, chatId as number);
-    if (orders.length === 0) {
-      await sendMessage(env, chatId, '🧾 شما هیچ سفارشی نداشتید.', { reply_markup: bottomMenuKeyboard() });
-      return;
-    }
-    const text = orders.map((o) => `\u{25AA} *${mdv2(o.product_name ?? '')}*\n   وضعیت: ${mdv2(orderStatusText(o))}\n   مبلغ: ${Math.round(o.total_price).toLocaleString('fa-IR')} تومان\n   شماره: \`${o.id}\``).join('\n\n');
-    await sendMessage(env, chatId, `*🧾 سفارش‌های من*\n\n${text}`, { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
+    await sendOrders(env, chatId, chatId as number);
     return;
   }
 
-  if (data === 'menu:support') {
-    await sendMessage(env, chatId,
-      `📞 *پشتیبانی*\n\nبرای کمک با این منوی اصلی پیام دهید یا از طریق دکمه زیر درخواست پشتیبانی دهید\\. ما در کوتاه‌ترین زمان پاسخ می‌دهیم\\.`,
-      { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
-    return;
-  }
-
-  if (data === 'menu:rules') {
-    await sendMessage(env, chatId,
-      `📜 *قوانین و راهنما*\n\n\u{25AA} همه قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود\\.\n\u{25AA} مبلغ سفارش هنگام ثبت نهایی در دیتابیس ذخیره می‌شود\\.\n\u{25AA} پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود\\.\n\u{25AA} در صورت هرگونه پرسش، از پشتیبانی استفاده کنید\\.`,
-      { parse_mode: 'MarkdownV2', reply_markup: bottomMenuKeyboard() });
-    return;
-  }
+  if (data === 'menu:support') { await sendSupport(env, chatId); return; }
+  if (data === 'menu:rules') { await sendRules(env, chatId); return; }
 
   if (data === 'menu:home') {
     await clearState(env, chatId);
     await showMainMenu(env, chatId);
     return;
   }
+  void user;
 }
 
 /** Entry point used by the webhook. Returns the HTTP status to acknowledge. */

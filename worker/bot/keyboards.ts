@@ -3,6 +3,33 @@
  */
 import type { Category, Order, Product } from '../types.js';
 
+/** Labels of the persistent reply keyboard (must match handleText). */
+export const REPLY_LABELS = {
+  buy: '🛒 خرید محصول',
+  topup: '➕ افزایش موجودی',
+  account: '👤 حساب کاربری',
+  referral: '👥 زیرمجموعه‌گیری',
+  support: '📞 پشتیبانی',
+  orders: '📦 پیگیری سفارش',
+  trust: '❓ چطوری می‌توانم به شما اعتماد کنم؟',
+} as const;
+
+/** Persistent keyboard shown under the chat box after /start. */
+export function customerReplyKeyboard(): unknown {
+  const b = (text: string, style: 'primary' | 'success' | 'danger') => ({ text, style });
+  return {
+    keyboard: [
+      [b(REPLY_LABELS.buy, 'success')],
+      [b(REPLY_LABELS.topup, 'primary'), b(REPLY_LABELS.account, 'primary')],
+      [b(REPLY_LABELS.referral, 'danger')],
+      [b(REPLY_LABELS.support, 'primary'), b(REPLY_LABELS.orders, 'primary')],
+      [b(REPLY_LABELS.trust, 'danger')],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+  };
+}
+
 export function mainMenuKeyboard(categories: Category[]): unknown {
   return {
     inline_keyboard: categories
