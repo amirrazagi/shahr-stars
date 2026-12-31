@@ -160,7 +160,8 @@ export function formatPrice(n: number): string {
 
 export function orderStatusText(o: Order): string {
   const map: Record<string, string> = {
-    pending: '🟡 در انتظار پرداخت',
+    draft: '📝 پیش‌نویس (تأیید نشده)',
+    pending: '🟡 در انتظار تحویل',
     paid: '🟢 پرداخت تایید شد',
     delivering: '🔵 در حال تحویل',
     delivered: '✅ تحویل داده شد',

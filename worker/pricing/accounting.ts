@@ -125,7 +125,7 @@ export async function exportTransactionsCsv(env: WorkerEnv, f: TransactionFilter
 
 export async function exportOrdersCsv(env: WorkerEnv, limit = 1000): Promise<string> {
   const rows = await all<Record<string, unknown>>(env,
-    `SELECT * FROM orders ORDER BY created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`);
+    `SELECT * FROM orders WHERE status <> 'draft' ORDER BY created_at DESC LIMIT ${Math.min(Math.max(limit, 1), 1000)}`);
   const header = [
     'id', 'telegram_id', 'product_name', 'quantity', 'unit_price', 'total_price',
     'cost_toman', 'status', 'payment_status', 'delivery_status', 'recipient',
