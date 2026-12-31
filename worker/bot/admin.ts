@@ -34,7 +34,7 @@ import {
 import { listFragmentPrices, syncFragmentPrices } from '../pricing/fragment.js';
 import { getEffectiveGramCost } from '../pricing/engine.js';
 import { recordTransaction } from '../pricing/accounting.js';
-import { answerCallbackQuery, editMessageText, sendMessage } from './api.js';
+import { editMessageText, sendMessage } from './api.js';
 import { notifyOrderStatus } from './notify.js';
 import { orderStatusText } from './keyboards.js';
 
@@ -68,15 +68,24 @@ export function adminKeyboard(): unknown {
   return {
     inline_keyboard: [
       [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }, { text: '🧾 سفارش‌ها', callback_data: 'adm:orders' }],
-      [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '👥 مشتریان', callback_data: 'adm:customers' }],
-      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '🔄 به‌روزرسانی گرام', callback_data: 'adm:refreshgram' }],
-      [{ text: '🧩 Fragment', callback_data: 'adm:fragment' }, { text: '🔄 همگام‌سازی Fragment', callback_data: 'adm:syncfragment' }],
-      [{ text: '📜 لاگ‌ها', callback_data: 'adm:logs' }],
+      [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '🔍 جستجوی سفارش', callback_data: 'adm:find' }],
+      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '🧩 Fragment', callback_data: 'adm:fragment' }],
+      [{ text: '📦 محصولات', callback_data: 'adm:prods' }, { text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }],
+      [{ text: '💳 مالی', callback_data: 'adm:fin' }, { text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }],
+      [{ text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }, { text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }],
+      [{ text: '👥 مشتریان', callback_data: 'adm:customers' }, { text: '📜 لاگ‌ها', callback_data: 'adm:logs' }],
+      [{ text: '⚙️ تنظیمات', callback_data: 'adm:settings' }, { text: '🔄 بازمحاسبه قیمت‌ها', callback_data: 'adm:recalcall' }],
     ],
   };
 }
 
-function gramKeyboard(): unknown {
+/** Show the owner's control panel (new message). */
+export async function showAdminPanel(env: WorkerEnv, chatId: number | string): Promise<void> {
+  await sendMessage(env, chatId, '<b>🛠 پنل مدیریت</b>\nیک بخش را انتخاب کنید.',
+    { parse_mode: 'HTML', reply_markup: adminKeyboard() });
+}
+
+export function gramKeyboard(): unknown {
   return {
     inline_keyboard: [
       [{ text: '🔄 به‌روزرسانی از نوبیتکس', callback_data: 'adm:refreshgram' }],
@@ -85,7 +94,7 @@ function gramKeyboard(): unknown {
   };
 }
 
-function fragmentKeyboard(): unknown {
+export function fragmentKeyboard(): unknown {
   return {
     inline_keyboard: [
       [{ text: '🔄 همگام‌سازی مجدد', callback_data: 'adm:syncfragment' }],
@@ -94,7 +103,7 @@ function fragmentKeyboard(): unknown {
   };
 }
 
-function ordersKeyboard(orders: Order[]): unknown {
+export function ordersKeyboard(orders: Order[]): unknown {
   return {
     inline_keyboard: orders.map((o) => [{
       text: `#${o.id.slice(-8)} ${(o.product_name ?? '').slice(0, 28)}`,
@@ -103,7 +112,7 @@ function ordersKeyboard(orders: Order[]): unknown {
   };
 }
 
-function orderKeyboard(o: Order): unknown {
+export function orderKeyboard(o: Order): unknown {
   return {
     inline_keyboard: [
       [{ text: '💰 تأیید پرداخت', callback_data: `adm:status:${o.id}:paid` }],
@@ -152,7 +161,7 @@ async function dashboardText(env: WorkerEnv): Promise<string> {
   ].join('\n');
 }
 
-async function ordersText(env: WorkerEnv, title: string, status?: string): Promise<{ text: string; orders: Order[] }> {
+export async function ordersText(env: WorkerEnv, title: string, status?: string): Promise<{ text: string; orders: Order[] }> {
   const orders = await listOrders(env, { status, limit: 10 });
   if (orders.length === 0) return { text: `<b>${h(title)}</b>\n\nموردی وجود ندارد.`, orders };
   const lines = [`<b>${h(title)}</b>`, ''];
@@ -164,7 +173,7 @@ async function ordersText(env: WorkerEnv, title: string, status?: string): Promi
   return { text: lines.join('\n').trimEnd(), orders };
 }
 
-async function orderText(env: WorkerEnv, o: Order): Promise<string> {
+export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
   const profit = (o.total_price ?? 0) - (o.cost_toman ?? 0);
   return [
     `<b>🧾 سفارش #${h(o.id)}</b>`,
@@ -184,7 +193,7 @@ async function orderText(env: WorkerEnv, o: Order): Promise<string> {
   ].join('\n');
 }
 
-async function gramText(env: WorkerEnv): Promise<string> {
+export async function gramText(env: WorkerEnv): Promise<string> {
   const cur = await getCurrentGramRate(env);
   const g = await getEffectiveGramCost(env);
   return [
@@ -203,7 +212,7 @@ async function gramText(env: WorkerEnv): Promise<string> {
   ].join('\n');
 }
 
-async function fragmentText(env: WorkerEnv): Promise<string> {
+export async function fragmentText(env: WorkerEnv): Promise<string> {
   const rows = await listFragmentPrices(env);
   if (rows.length === 0) {
     return '<b>🧩 قیمت‌های Fragment</b>\n\nموردی ثبت نشده است. از پنل وب استفاده کنید.';
@@ -218,7 +227,7 @@ async function fragmentText(env: WorkerEnv): Promise<string> {
   return lines.join('\n');
 }
 
-async function customersText(env: WorkerEnv): Promise<string> {
+export async function customersText(env: WorkerEnv): Promise<string> {
   const cs = await listCustomers(env, 20);
   if (cs.length === 0) return '<b>👥 مشتریان</b>\n\nموردی وجود ندارد.';
   const lines = ['<b>👥 مشتریان (۲۰ تای آخر)</b>', ''];
@@ -236,7 +245,7 @@ interface AdminLogRow {
   created_at: number;
 }
 
-async function logsText(env: WorkerEnv): Promise<string> {
+export async function logsText(env: WorkerEnv): Promise<string> {
   const rows = (await listAdminLogs(env, 15)) as unknown as AdminLogRow[];
   if (rows.length === 0) return '<b>📜 لاگ‌های مدیر</b>\n\nموردی وجود ندارد.';
   const lines = ['<b>📜 لاگ‌های مدیر</b>', ''];
@@ -415,11 +424,7 @@ export async function handleAdminCallback(
   data: string,
   cbId: string,
 ): Promise<void> {
-  try {
-    await answerCallbackQuery(env, cbId, '');
-  } catch {
-    // best-effort acknowledgement
-  }
+  void cbId; // acknowledged by the caller (bot.ts)
 
   try {
     if (data === 'adm:dashboard') {
