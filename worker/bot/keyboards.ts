@@ -34,17 +34,36 @@ export function customerReplyKeyboard(isAdmin = false): unknown {
   };
 }
 
+/** Categories that take a full-width row instead of sharing one. */
+const FULL_WIDTH_CATEGORIES = new Set(['cat_crypto']);
+
+/**
+ * Category menu, laid out like the reference screen:
+ * green orders row, then pairs of blue category buttons (a full-width
+ * category sits alone), then a full-width red back button.
+ */
 export function mainMenuKeyboard(categories: Category[]): unknown {
-  return {
-    inline_keyboard: categories
-    .filter((c) => c.is_active)
-    .map((c) => [
-      {
-        text: `${c.icon || '📦'}  ${c.name}`,
-        callback_data: `cat:${c.id}`,
-      },
-    ]),
-  };
+  const rows: unknown[][] = [
+    [{ text: '🧾 سفارش‌های اخیر من', callback_data: 'menu:orders', style: 'success' }],
+  ];
+  const btn = (c: Category) => ({
+    text: `${c.icon || '📦'}  ${c.name}`,
+    callback_data: `cat:${c.id}`,
+    style: 'primary',
+  });
+  let pair: unknown[] = [];
+  for (const c of categories.filter((x) => x.is_active)) {
+    if (FULL_WIDTH_CATEGORIES.has(c.id)) {
+      if (pair.length) { rows.push(pair); pair = []; }
+      rows.push([btn(c)]);
+      continue;
+    }
+    pair.push(btn(c));
+    if (pair.length === 2) { rows.push(pair); pair = []; }
+  }
+  if (pair.length) rows.push(pair);
+  rows.push([{ text: '↩️ برگشت', callback_data: 'menu:welcome', style: 'danger' }]);
+  return { inline_keyboard: rows };
 }
 
 export function bottomMenuKeyboard(): unknown {
@@ -60,13 +79,16 @@ export function bottomMenuKeyboard(): unknown {
 export function productKeyboard(products: Product[]): unknown {
   if (products.length === 0) return undefined;
   return {
-    inline_keyboard: products
-    .map((p) => [
-      {
-        text: `${p.name}  —  ${formatPrice(p.sale_price ?? 0)} تومان`,
-        callback_data: `prod:${p.id}`,
-      },
-    ]),
+    inline_keyboard: [
+      ...products.map((p) => [
+        {
+          text: `${p.name}  —  ${formatPrice(p.sale_price ?? 0)} تومان`,
+          callback_data: `prod:${p.id}`,
+          style: 'primary',
+        },
+      ]),
+      [{ text: '↩️ برگشت', callback_data: 'menu:home', style: 'danger' }],
+    ],
   };
 }
 
