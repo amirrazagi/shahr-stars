@@ -108,7 +108,24 @@ async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<vo
     { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
 }
 
+/** Text sent first when a category opens, keyed by category id. Paragraphs joined by blank lines. */
+const CATEGORY_INTRO: Record<string, string[]> = {
+  cat_stars: [
+    '⭐ وقتشه حسابت رو با استارز شارژ کنی!',
+    '💎 با استارز تلگرام می‌تونی:',
+    '✨ ارسال ری‌اکشن‌های پولی و خاص',
+    '💎 خرید اشتراک تلگرام پرمیوم',
+    '📢 پرداخت هزینه تبلیغات تلگرام',
+    '🛍 خرید گیفت و خدمات درون‌برنامه‌ای',
+    '🚀 خرید آسان، پرداخت امن و تحویل آنی همراه با پشتیبانی کامل!',
+    '📊 حداقل سفارش: ۵۰ استارز',
+    '🔢 تعداد استارز مورد نظرت رو وارد کن:',
+  ],
+};
+
 async function showCategory(env: WorkerEnv, chatId: number | string, categoryId: string): Promise<void> {
+  const intro = CATEGORY_INTRO[categoryId];
+  if (intro) await sendMessage(env, chatId, bold(intro.join('\n\n')), { parse_mode: 'HTML' });
   const cats = await listCategories(env, true);
   const category = cats.find((c) => c.id === categoryId);
   const products = await listProducts(env, { categoryId, activeOnly: true });
