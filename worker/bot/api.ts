@@ -28,7 +28,7 @@ export async function sendMessage(
   env: WorkerEnv,
   chatId: number | string,
   text: string,
-  options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean } = {},
+  options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean; flow?: boolean } = {},
 ): Promise<boolean> {
   const payload = {
     chat_id: chatId,
@@ -48,7 +48,29 @@ export async function sendMessage(
       parse_mode: undefined,
     });
   }
+  if (options.flow) await trackFlowMessage(env, chatId, messageIdOf(r));
   return !!r;
+}
+
+/** message_id from a Bot API response, or null. */
+function messageIdOf(r: unknown): number | null {
+  const id = (r as { result?: { message_id?: unknown } } | null)?.result?.message_id;
+  return typeof id === 'number' ? id : null;
+}
+
+const flowKey = (chatId: number | string) => `bot:flow:${chatId}`;
+
+/**
+ * Purchase-flow messages replace each other: the newest one is kept, and the
+ * previous one is deleted (bots can delete their own messages).
+ */
+async function trackFlowMessage(env: WorkerEnv, chatId: number | string, messageId: number | null): Promise<void> {
+  if (messageId === null) return;
+  const prev = await env.CACHE.get<number>(flowKey(chatId), 'json');
+  await env.CACHE.put(flowKey(chatId), JSON.stringify(messageId), { expirationTtl: 86400 });
+  if (typeof prev === 'number' && prev !== messageId) {
+    await call(env, 'deleteMessage', { chat_id: chatId, message_id: prev });
+  }
 }
 
 /** Send a UTF-8 CSV file (with BOM so Excel shows Persian correctly). */
@@ -56,8 +78,14 @@ export async function sendMessage(
  * Send a rich message (Bot API 10.3+). Buttons can sit inside the text, so the
  * caller passes the full HTML. Returns false when Telegram rejects it.
  */
-export async function sendRichMessage(env: WorkerEnv, chatId: number | string, html: string): Promise<boolean> {
+export async function sendRichMessage(
+  env: WorkerEnv,
+  chatId: number | string,
+  html: string,
+  options: { flow?: boolean } = {},
+): Promise<boolean> {
   const r = await call(env, 'sendRichMessage', { chat_id: chatId, rich_message: { html } });
+  if (options.flow) await trackFlowMessage(env, chatId, messageIdOf(r));
   return !!r;
 }
 
