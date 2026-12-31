@@ -651,7 +651,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     state.topupId = req.id;
     await setState(env, chatId, state);
     await sendMessage(env, chatId,
-      bold(`💳 مبلغ ${fmtToman(amount)} را به کارت زیر واریز کنید:\n\nشماره کارت: ${s.topup_card_number}\nبه نام: ${s.topup_card_holder || '—'}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.`),
+      `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.</b>`,
       { parse_mode: 'HTML' });
     return;
   }

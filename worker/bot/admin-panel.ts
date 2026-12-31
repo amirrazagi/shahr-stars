@@ -84,7 +84,11 @@ async function starsScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown 
 async function settingsScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
   const s = await getSettings(env);
   const values: Record<string, string | number> = { ...s };
-  const lines = Object.keys(SETTING_LABELS).map((k) => `• ${SETTING_LABELS[k]}: <b>${escHtml(String(values[k]))}</b>`);
+  // The card number is shown as <code>: Telegram always draws it left-to-right, so Persian text around it cannot flip the digits.
+  const lines = Object.keys(SETTING_LABELS).map((k) =>
+    k === 'topup_card_number'
+      ? `• ${SETTING_LABELS[k]}: <code>${escHtml(String(values[k]))}</code>`
+      : `• ${SETTING_LABELS[k]}: <b>${escHtml(String(values[k]))}</b>`);
   return {
     text: `<b>⚙️ تنظیمات</b>\n${lines.join('\n')}`,
     kb: {
