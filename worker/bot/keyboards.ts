@@ -18,15 +18,16 @@ export const REPLY_LABELS = {
 /** Persistent keyboard shown under the chat box after /start. */
 export function customerReplyKeyboard(isAdmin = false): unknown {
   const b = (text: string, style: 'primary' | 'success' | 'danger') => ({ text, style });
-  const adminRow = isAdmin ? [[b(REPLY_LABELS.adminPanel, 'primary')]] : [];
+  // Owner only: full-width red row directly under the purchase button.
+  const adminRow = isAdmin ? [[b(REPLY_LABELS.adminPanel, 'danger')]] : [];
   return {
     keyboard: [
       [b(REPLY_LABELS.buy, 'success')],
+      ...adminRow,
       [b(REPLY_LABELS.topup, 'primary'), b(REPLY_LABELS.account, 'primary')],
       [b(REPLY_LABELS.referral, 'danger')],
       [b(REPLY_LABELS.support, 'primary'), b(REPLY_LABELS.orders, 'primary')],
       [b(REPLY_LABELS.trust, 'danger')],
-      ...adminRow,
     ],
     resize_keyboard: true,
     is_persistent: true,

@@ -58,8 +58,13 @@ async function clearState(env: WorkerEnv, chatId: number | string): Promise<void
   await env.CACHE.delete(stateKey(chatId));
 }
 
-function needsRecipient(p: Product): boolean {
-  return p.cost_source === 'fragment';
+/**
+ * Whether a product asks the buyer for a delivery @username after the quantity.
+ * No current product needs it (Fragment products were removed); kept as the
+ * per-product hook for future delivery-to-user products.
+ */
+function needsRecipient(_p: Product): boolean {
+  return false;
 }
 
 /** Refresh a product's cost + sale price from live economics, persist it. */
