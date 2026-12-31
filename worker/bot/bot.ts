@@ -17,11 +17,11 @@ import { getSettings } from '../config.js';
 import { genId } from '../lib/crypto.js';
 import { isAdminTelegram } from '../lib/admin.js';
 import {
-  answerCallbackQuery, bold, editMessageText, formatInvoice, sendMessage,
+  answerCallbackQuery, bold, editMessageText, escHtml, formatInvoice, sendMessage, sendRichMessage,
 } from './api.js';
 import {
-  bottomMenuKeyboard, customerReplyKeyboard, mainMenuKeyboard, orderStatusText, productKeyboard,
-  REPLY_LABELS,
+  bottomMenuKeyboard, customerReplyKeyboard, mainMenuButtonsHtml, mainMenuKeyboard,
+  orderStatusText, productKeyboard, REPLY_LABELS,
 } from './keyboards.js';
 import {
   createOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
@@ -85,17 +85,26 @@ async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName: s
     { parse_mode: 'HTML', reply_markup: customerReplyKeyboard(isAdmin) });
 }
 
-/** Intro text above the category menu (bold like every other bot message). */
+/** Intro text above the category menu; each entry is a paragraph ('\n' = line break). */
 const MENU_INTRO = [
   '🛍 به شهر استارز خوش اومدی!',
   '✨ بهترین خدمات تلگرام، در دسترس توئه؛ با خریدی سریع، آسان و مطمئن.',
   '🚀 تحویل آنی سفارشات\n🔒 پرداخت امن و پشتیبانی کامل',
   '💎 حالا محصول مورد نظرت رو از لیست زیر انتخاب کن و سفارشت رو ثبت کن!',
-].join('\n\n');
+];
 
+/** Category menu: intro and buttons inside one rich message (buttons stay in the text). */
 async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<void> {
   const cats = await listCategories(env, true);
-  await sendMessage(env, chatId, bold(MENU_INTRO),
+  const introHtml = MENU_INTRO
+    .flatMap((p) => p.split('\n'))
+    .map((line) => `<p><b>${escHtml(line)}</b></p>`)
+    .join('');
+  const sent = await sendRichMessage(env, chatId, introHtml + mainMenuButtonsHtml(cats));
+  if (sent) return;
+  // Telegram rejected the rich message: send the same menu as a classic message.
+  console.warn('[bot] sendRichMessage rejected; sending inline menu');
+  await sendMessage(env, chatId, bold(MENU_INTRO.join('\n\n')),
     { parse_mode: 'HTML', reply_markup: mainMenuKeyboard(cats) });
 }
 

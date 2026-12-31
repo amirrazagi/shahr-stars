@@ -52,6 +52,15 @@ export async function sendMessage(
 }
 
 /** Send a UTF-8 CSV file (with BOM so Excel shows Persian correctly). */
+/**
+ * Send a rich message (Bot API 10.3+). Buttons can sit inside the text, so the
+ * caller passes the full HTML. Returns false when Telegram rejects it.
+ */
+export async function sendRichMessage(env: WorkerEnv, chatId: number | string, html: string): Promise<boolean> {
+  const r = await call(env, 'sendRichMessage', { chat_id: chatId, rich_message: { html } });
+  return !!r;
+}
+
 export async function sendDocument(
   env: WorkerEnv,
   chatId: number | string,
