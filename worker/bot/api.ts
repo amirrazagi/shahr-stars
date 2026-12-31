@@ -111,6 +111,17 @@ export async function answerCallbackQuery(env: WorkerEnv, callbackQueryId: strin
   await call(env, 'answerCallbackQuery', { callback_query_id: callbackQueryId, text });
 }
 
+/**
+ * Membership status of a user in a chat (e.g. 'member', 'left', 'administrator').
+ * Returns null when Telegram cannot answer, for example when the bot is not an
+ * admin of the channel or the channel does not exist.
+ */
+export async function getChatMemberStatus(env: WorkerEnv, chatId: string, userId: number): Promise<string | null> {
+  const r = await call<{ result?: { status?: string } }>(env, 'getChatMember', { chat_id: chatId, user_id: userId });
+  const status = r?.result?.status;
+  return typeof status === 'string' ? status : null;
+}
+
 export async function editMessageText(
   env: WorkerEnv,
   chatId: number | string,

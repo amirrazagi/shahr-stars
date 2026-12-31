@@ -11,7 +11,7 @@
 import type { WorkerEnv } from '../types.js';
 import { editMessageText, escHtml, sendMessage } from './api.js';
 
-export type NewProductStep = 'name' | 'category' | 'source' | 'gram_amount' | 'cost_toman'
+export type NewProductStep = 'name' | 'category' | 'source' | 'cost_toman'
   | 'method' | 'profit_value' | 'sale_price' | 'round' | 'stock' | 'confirm';
 
 export interface ProductDraft {
@@ -19,7 +19,6 @@ export interface ProductDraft {
   category_id?: string;
   cost_source?: string;
   cost_toman?: number;
-  gram_amount?: number;
   profit_method?: string;
   profit_value?: number;
   sale_price?: number | null;
@@ -27,15 +26,14 @@ export interface ProductDraft {
   stock?: number;
 }
 
-export type ProductTextField = 'description' | 'image_url' | 'cost_toman' | 'gram_amount'
+export type ProductTextField = 'description' | 'image_url' | 'cost_toman'
   | 'profit_value' | 'sale_price' | 'sort_order';
 export type CategoryTextField = 'name' | 'icon' | 'sort_order' | 'description';
 
 export type Pending =
-  | { action: 'gramset' }
   | { action: 'starsprice' }
   | { action: 'starscost' }
-  | { action: 'gramlot' }
+  | { action: 'channel' }
   | { action: 'pstockset'; id: string }
   | { action: 'pname'; id: string }
   | { action: 'pprofit'; id: string }

@@ -12,7 +12,7 @@
  *
  * All customer-facing messages are bold HTML (see bold() in api.ts).
  */
-import type { Order, Product, WorkerEnv } from '../types.js';
+import type { Product, WorkerEnv } from '../types.js';
 import { getSettings } from '../config.js';
 import { genId } from '../lib/crypto.js';
 import { isAdminTelegram } from '../lib/admin.js';
@@ -29,7 +29,7 @@ import {
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
 import { copyMessage } from './api.js';
-import { computeOrderTotal, computeProductPricing, getEffectiveGramCost, starsTotal } from '../pricing/engine.js';
+import { computeOrderTotal, computeProductPricing, starsTotal } from '../pricing/engine.js';
 import { getStarsUnitCost, getStarsUnitPrice } from '../config.js';
 import { adminTelegramId } from '../lib/admin.js';
 import {
@@ -40,6 +40,7 @@ import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
 import { notifyOrderStatus } from './notify.js';
+import { GATE_CHECK_DATA, gateFor } from './gate.js';
 
 interface BotState {
   step: 'menu' | 'products' | 'details' | 'recipient' | 'confirm' | 'stars_recipient' | 'phone' | 'topup_amount' | 'topup_receipt';
@@ -197,7 +198,6 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
     unit_price: unit,
     total_price: starsTotal(unit, qty),
     cost_toman: starsTotal(unitCost, qty),
-    gram_amount: 0,
     recipient: state.recipient ?? null,
   });
   state.orderId = order.id;
@@ -388,7 +388,6 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
       unit_price: unitPrice,
       total_price: total,
       cost_toman: cost,
-      gram_amount: product.gram_amount * qty,
       recipient: state.recipient ?? null,
     });
     state.orderId = order.id;
@@ -584,13 +583,13 @@ async function sendSupport(env: WorkerEnv, chatId: number | string): Promise<voi
 
 async function sendRules(env: WorkerEnv, chatId: number | string): Promise<void> {
   await sendMessage(env, chatId,
-    bold('📜 قوانین و راهنما\n▪️ همه قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود.\n▪️ مبلغ سفارش هنگام ثبت نهایی ذخیره می‌شود.\n▪️ پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود.\n▪️ در صورت هرگونه پرسش، از پشتیبانی استفاده کنید.'),
+    bold('📜 قوانین و راهنما\n▪️ قیمت‌ها توسط مدیریت فروشگاه تعیین می‌شود.\n▪️ مبلغ سفارش هنگام ثبت نهایی ذخیره می‌شود.\n▪️ پس از پرداخت و تأیید، سفارش در کوتاه‌ترین زمان تحویل داده می‌شود.\n▪️ در صورت هرگونه پرسش، از پشتیبانی استفاده کنید.'),
     { parse_mode: 'HTML' });
 }
 
 async function sendTrust(env: WorkerEnv, chatId: number | string): Promise<void> {
   await sendMessage(env, chatId,
-    bold('❓ چطوری می‌توانم به شما اعتماد کنم؟\n▪️ قیمت‌ها بر اساس نرخ روز گرام محاسبه می‌شود و در لحظهٔ ثبت سفارش قفل می‌شود.\n▪️ هر سفارش شمارهٔ مشخص دارد و وضعیتش در «پیگیری سفارش» دیده می‌شود.\n▪️ برای گفتگو مستقیم، روی دکمهٔ زیر بزنید.'),
+    bold('❓ چطوری می‌توانم به شما اعتماد کنم؟\n▪️ قیمت‌ها توسط مدیریت تعیین می‌شود و در لحظهٔ ثبت سفارش قفل می‌شود.\n▪️ هر سفارش شمارهٔ مشخص دارد و وضعیتش در «پیگیری سفارش» دیده می‌شود.\n▪️ برای گفتگو مستقیم، روی دکمهٔ زیر بزنید.'),
     { parse_mode: 'HTML', reply_markup: linkKeyboard('💬 گفتگو', TRUST_URL) });
 }
 
@@ -852,9 +851,40 @@ async function handleCallback(
   }
 }
 
+/**
+ * Mandatory channel. Returns true when the update was answered here because the
+ * customer has not joined the required channel yet. The owner and the owner's
+ * panel callbacks are never gated.
+ */
+async function applyChannelGate(env: WorkerEnv, update: TelegramUpdate): Promise<boolean> {
+  const cb = update.callback_query;
+  const from = update.message?.from ?? cb?.from;
+  const chatId = update.message?.chat.id ?? cb?.message?.chat?.id ?? cb?.from?.id;
+  if (!from || chatId === undefined) return false;
+  if (isAdminTelegram(env, from.id)) return false;
+  if (cb?.data && (cb.data.startsWith('adm:') || cb.data.startsWith('wal:'))) return false;
+
+  const gate = await gateFor(env, from.id);
+  if (cb?.data === GATE_CHECK_DATA) {
+    if (gate) {
+      await answerCallbackQuery(env, cb.id, 'هنوز عضو کانال نشده‌اید.');
+    } else {
+      await answerCallbackQuery(env, cb.id, 'عضویت شما تأیید شد.');
+      await sendWelcome(env, chatId, from.first_name, false);
+    }
+    return true;
+  }
+  if (!gate) return false;
+  if (cb) await answerCallbackQuery(env, cb.id, '');
+  await sendMessage(env, chatId, gate.text, { parse_mode: 'HTML', reply_markup: gate.kb });
+  return true;
+}
+
 /** Entry point used by the webhook. Returns the HTTP status to acknowledge. */
 export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): Promise<{ status: number; handled: boolean }> {
   try {
+    if (await applyChannelGate(env, update)) return { status: 200, handled: true };
+
     // message
     const msg = update.message;
     if (msg && msg.contact && typeof msg.chat.id === 'number') {
@@ -929,7 +959,7 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
   }
 }
 
-export { genId, getEffectiveGramCost, notifyOrderStatus };
+export { genId, notifyOrderStatus };
 
 interface TelegramUpdate {
   message?: {

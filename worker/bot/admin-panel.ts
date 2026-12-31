@@ -1,24 +1,25 @@
 /**
  * Owner-only control panel inside the Telegram bot.
  *
- * Covers everything the former web admin panel did: dashboard, orders (list,
- * status, tracking code, recipient, notes), gram rate and purchases, products
- * and categories (see admin-catalog.ts), accounting, transactions and CSV
- * export, customers, logs, settings, and bulk price recalculation.
+ * Covers: orders (list, status, tracking code, recipient, notes), Stars prices,
+ * products and categories (see admin-catalog.ts), the mandatory channel,
+ * accounting, transactions and CSV export, customers, logs, settings, and bulk
+ * price recalculation.
  *
  * Callbacks use the `adm:` prefix, so bot.ts only routes them for the owner.
  */
 import type { WorkerEnv } from '../types.js';
-import { getSettings, getStarsUnitCost, getStarsUnitPrice, setSetting, STARS_COST_KEY, STARS_PRICE_KEY } from '../config.js';
+import {
+  getRequiredChannel, getSettings, getStarsUnitCost, getStarsUnitPrice, REQUIRED_CHANNEL_KEY,
+  setSetting, STARS_COST_KEY, STARS_PRICE_KEY,
+} from '../config.js';
 import { adminLogLabel } from '../lib/admin.js';
 import { getOrder, logAdmin, updateOrderStatus } from '../db/queries.js';
-import { gramHistory, setGramRateManual } from '../pricing/gram.js';
-import {
-  addGramLot, exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions,
-} from '../pricing/accounting.js';
+import { exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions } from '../pricing/accounting.js';
 import { escHtml, sendDocument, sendMessage } from './api.js';
+import { botCanReadChannel, normalizeChannel } from './gate.js';
 import {
-  adminKeyboard, customersText, gramText, logsText, orderKeyboard, orderText,
+  adminKeyboard, customersText, logsText, orderKeyboard, orderText,
 } from './admin.js';
 import {
   BACK_ONLY, clearPending, fmt, getPending, home, parseNum, render, setPending,
@@ -29,15 +30,13 @@ import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
 export { cancelAdminInput } from './admin-ui.js';
 
 const SETTING_LABELS: Record<string, string> = {
-  gram_min_buy: 'حداقل خرید گرام',
-  gram_transfer_fee: 'کارمزد انتقال گرام',
   shop_name: 'نام فروشگاه',
   shop_tagline: 'شعار فروشگاه',
   topup_card_number: 'شماره کارت شارژ',
   topup_card_holder: 'نام صاحب کارت',
   topup_min_toman: 'حداقل شارژ کیف پول (تومان)',
 };
-const NUMERIC_SETTINGS = new Set(['gram_min_buy', 'gram_transfer_fee', 'topup_min_toman']);
+const NUMERIC_SETTINGS = new Set(['topup_min_toman']);
 
 const ORDER_FIELDS: Record<'tracking_code' | 'recipient' | 'notes', string> = {
   tracking_code: 'کد پیگیری',
@@ -47,16 +46,20 @@ const ORDER_FIELDS: Record<'tracking_code' | 'recipient' | 'notes', string> = {
 
 // ── Screens ─────────────────────────────────────────────────────────────────
 
-async function gramScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
+async function channelScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
+  const channel = await getRequiredChannel(env);
+  const current = channel ? `<b>${escHtml(channel)}</b>` : '<b>غیرفعال</b>';
+  const buttons: unknown[][] = [[{ text: channel ? '✏️ تغییر کانال' : '➕ تنظیم کانال', callback_data: 'adm:channelset' }]];
+  if (channel) buttons.push([{ text: '🗑 غیرفعال‌سازی', callback_data: 'adm:channeldel' }]);
+  buttons.push([home]);
   return {
-    text: await gramText(env),
-    kb: {
-      inline_keyboard: [
-        [{ text: '✏️ تنظیم دستی نرخ', callback_data: 'adm:gramset' }],
-        [{ text: '🧾 ثبت خرید گرام', callback_data: 'adm:gramlot' }],
-        [{ text: '📜 تاریخچهٔ نرخ', callback_data: 'adm:gramhist' }, home],
-      ],
-    },
+    text: [
+      '<b>📣 کانال اجباری</b>',
+      `کانال فعلی: ${current}`,
+      'کاربران برای استفاده از ربات باید عضو این کانال باشند.',
+      '⚠️ ربات باید در کانال ادمین باشد تا عضویت بررسی شود.',
+    ].join('\n'),
+    kb: { inline_keyboard: buttons },
   };
 }
 
@@ -98,12 +101,8 @@ async function accountingText(env: WorkerEnv): Promise<string> {
   return [
     '<b>💳 مالی (۹۰ روز اخیر)</b>',
     `فروش: <b>${fmt(a.total_sales)}</b> تومان`,
-    `هزینهٔ سرویس: <b>${fmt(a.total_service_cost)}</b> تومان`,
+    `هزینهٔ خرید: <b>${fmt(a.total_service_cost)}</b> تومان`,
     `سود خالص: <b>${fmt(a.total_profit)}</b> تومان`,
-    `هزینهٔ انتقال: <b>${fmt(a.total_transfer_cost)}</b> تومان`,
-    `گرام خریداری‌شده: <b>${a.total_gram_purchased}</b>`,
-    `گرام دریافتی: <b>${a.total_gram_received}</b>`,
-    `میانگین موزون هر گرام: <b>${fmt(a.weighted_avg_cost_per_gram)}</b> تومان`,
   ].join('\n');
 }
 
@@ -112,13 +111,6 @@ async function transactionsText(env: WorkerEnv): Promise<string> {
   if (rows.length === 0) return '<b>🧾 تراکنش‌ها</b>\nموردی وجود ندارد.';
   const lines = rows.map((r) => `• <b>${escHtml(String(r.type ?? ''))}</b> ${fmt(Number(r.amount_toman))} تومان — ${escHtml(String(r.description ?? ''))}`);
   return `<b>🧾 آخرین تراکنش‌ها</b>\n${lines.join('\n')}`;
-}
-
-async function gramHistoryText(env: WorkerEnv): Promise<string> {
-  const rows = (await gramHistory(env, 10)) as Record<string, unknown>[];
-  if (rows.length === 0) return '<b>📜 تاریخچهٔ نرخ گرام</b>\nموردی وجود ندارد.';
-  const lines = rows.map((r) => `• ${fmt(Number(r.price_toman))} تومان — ${escHtml(String(r.source ?? ''))}`);
-  return `<b>📜 تاریخچهٔ نرخ گرام</b>\n${lines.join('\n')}`;
 }
 
 // ── Callback router ─────────────────────────────────────────────────────────
@@ -192,24 +184,22 @@ export async function handleAdminPanelCallback(
       await render(env, chatId, messageId, '<b>✏️ هزینه خرید هر استارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>4000</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
-    case 'gram': {
-      const s = await gramScreen(env);
+    case 'channel': {
+      const s = await channelScreen(env);
       await render(env, chatId, messageId, s.text, s.kb);
       return true;
     }
-    case 'gramset': {
-      await setPending(env, chatId, { action: 'gramset' });
-      await render(env, chatId, messageId, '<b>✏️ نرخ دستی گرام را (به تومان) بفرستید.</b>\nبرای لغو /cancel.', BACK_ONLY);
-      return true;
-    }
-    case 'gramlot': {
-      await setPending(env, chatId, { action: 'gramlot' });
+    case 'channelset': {
+      await setPending(env, chatId, { action: 'channel' });
       await render(env, chatId, messageId,
-        '<b>🧾 خرید گرام را ثبت کنید.</b>\nفرمت: <b>گرام | هزینه (تومان) | نرخ هر گرام</b>\nمثال: <code>10 | 1500000 | 150000</code>\nبرای لغو /cancel.', BACK_ONLY);
+        '<b>✏️ یوزرنیم کانال را بفرستید.</b>\nمثال: <code>@mychannel</code> یا لینک <code>https://t.me/mychannel</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
-    case 'gramhist': {
-      await render(env, chatId, messageId, await gramHistoryText(env), BACK_ONLY);
+    case 'channeldel': {
+      await setSetting(env, REQUIRED_CHANNEL_KEY, '');
+      await logAdmin(env, actor, 'غیرفعال‌سازی کانال اجباری (تلگرام)', '');
+      const s = await channelScreen(env);
+      await render(env, chatId, messageId, s.text, s.kb);
       return true;
     }
     case 'find': {
@@ -273,12 +263,15 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
   if (await handleCatalogInput(env, chatId, pending, text)) return true;
 
   switch (pending.action) {
-    case 'gramset': {
-      const n = parseNum(t);
-      if (n === null || n <= 0) return invalid('نرخ نامعتبر است.');
-      await setGramRateManual(env, n);
-      await logAdmin(env, actor, 'تنظیم دستی نرخ گرام (تلگرام)', String(n));
-      return done(await gramText(env));
+    case 'channel': {
+      const channel = normalizeChannel(t);
+      if (!channel) return invalid('یوزرنیم کانال نامعتبر است. مثال: @mychannel');
+      await setSetting(env, REQUIRED_CHANNEL_KEY, channel);
+      await logAdmin(env, actor, 'تنظیم کانال اجباری (تلگرام)', channel);
+      const s = await channelScreen(env);
+      const access = await botCanReadChannel(env, channel, chatId as number);
+      const warn = access ? '' : '\n\n⚠️ ربات به این کانال دسترسی ندارد. ربات را ادمین کانال کنید تا عضویت بررسی شود.';
+      return done(s.text + warn, s.kb);
     }
     case 'starscost': {
       const n = parseNum(t);
@@ -295,16 +288,6 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       await logAdmin(env, actor, 'تنظیم قیمت هر استارز (تلگرام)', String(n));
       const s = await starsScreen(env);
       return done(s.text, s.kb);
-    }
-    case 'gramlot': {
-      const nums = t.split(/[|\s]+/).map(parseNum);
-      if (nums.length !== 3 || nums.some((x) => x === null || x <= 0)) {
-        return invalid('فرمت: گرام | هزینه (تومان) | نرخ هر گرام');
-      }
-      const [grams, cost, price] = nums as number[];
-      await addGramLot(env, { purchasedAmount: grams, costToman: cost, gramPrice: price });
-      await logAdmin(env, actor, 'ثبت خرید گرام (تلگرام)', `${grams} گرام`);
-      return done(`<b>🧾 خرید ${fmt(grams)} گرام ثبت شد.</b>`);
     }
     case 'ofield': {
       const value = t === '-' ? null : t;

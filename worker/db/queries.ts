@@ -70,10 +70,8 @@ export interface ProductInput {
   name: string;
   description?: string | null;
   image_url?: string | null;
-  cost_gram?: number | null;
   cost_toman?: number | null;
   cost_source: string;
-  gram_amount?: number;
   profit_method: string;
   profit_value: number;
   tiered_config?: string | null;
@@ -89,13 +87,13 @@ export async function createProduct(env: WorkerEnv, p: ProductInput): Promise<Pr
   const ts = now();
   await run(env,
     `INSERT INTO products
-      (id, category_id, name, description, image_url, cost_gram, cost_toman, cost_source,
-       gram_amount, profit_method, profit_value, tiered_config, round_to, sale_price,
+      (id, category_id, name, description, image_url, cost_toman, cost_source,
+       profit_method, profit_value, tiered_config, round_to, sale_price,
        stock, is_active, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, p.category_id, p.name, p.description ?? null, p.image_url ?? null,
-    p.cost_gram ?? null, p.cost_toman ?? null, p.cost_source,
-    p.gram_amount ?? 0, p.profit_method, p.profit_value,
+    p.cost_toman ?? null, p.cost_source,
+    p.profit_method, p.profit_value,
     p.tiered_config ?? null, p.round_to ?? 1000, p.sale_price ?? null,
     p.stock ?? 0, p.is_active ? 1 : 0, p.sort_order ?? 0, ts, ts);
   return (await getProduct(env, id))!;
@@ -199,7 +197,6 @@ export interface OrderInput {
   unit_price: number;
   total_price: number;
   cost_toman: number;
-  gram_amount: number;
   recipient?: string | null;
 }
 
@@ -209,11 +206,11 @@ export async function createOrder(env: WorkerEnv, o: OrderInput): Promise<Order>
   await run(env,
     `INSERT INTO orders
       (id, customer_id, telegram_id, category_id, product_id, product_name, quantity,
-       unit_price, total_price, cost_toman, gram_amount, status, payment_status, delivery_status,
+       unit_price, total_price, cost_toman, status, payment_status, delivery_status,
        recipient, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'unpaid', 'pending', ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'unpaid', 'pending', ?, ?, ?)`,
     id, o.customer_id ?? null, o.telegram_id ?? null, o.category_id, o.product_id, o.product_name,
-    o.quantity, o.unit_price, o.total_price, o.cost_toman, o.gram_amount, o.recipient ?? null, ts, ts);
+    o.quantity, o.unit_price, o.total_price, o.cost_toman, o.recipient ?? null, ts, ts);
 
   await run(env,
     `INSERT INTO order_items (id, order_id, product_id, product_name, quantity, unit_price, total_price, cost_toman, created_at)
@@ -248,7 +245,7 @@ export async function listOrders(env: WorkerEnv, f: OrderFilter = {}): Promise<O
 }
 
 export async function updateOrderStatus(
-  env: WorkerEnv, id: string, patch: Partial<Pick<Order, 'status' | 'payment_status' | 'delivery_status' | 'tracking_code' | 'notes' | 'recipient' | 'gram_received'>>,
+  env: WorkerEnv, id: string, patch: Partial<Pick<Order, 'status' | 'payment_status' | 'delivery_status' | 'tracking_code' | 'notes' | 'recipient'>>,
 ): Promise<void> {
   const fields: string[] = [];
   const vals: unknown[] = [];

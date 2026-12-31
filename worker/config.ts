@@ -7,8 +7,6 @@ import type { StoreSettings, WorkerEnv } from './types.js';
 import { all, first, run } from './db/d1.js';
 
 const DEFAULTS: StoreSettings = {
-  gram_min_buy: 1.4,
-  gram_transfer_fee: 0.04,
   shop_name: 'Shahr Stars',
   shop_tagline: 'فروشگاه هوشمند خدمات تلگرام',
   topup_card_number: '',
@@ -29,8 +27,6 @@ export async function getSettings(env: WorkerEnv): Promise<StoreSettings> {
   };
 
   return {
-    gram_min_buy: readNum('gram_min_buy', DEFAULTS.gram_min_buy),
-    gram_transfer_fee: readNum('gram_transfer_fee', DEFAULTS.gram_transfer_fee),
     shop_name: map.get('shop_name') ?? DEFAULTS.shop_name,
     shop_tagline: map.get('shop_tagline') ?? DEFAULTS.shop_tagline,
     topup_card_number: map.get('topup_card_number') ?? DEFAULTS.topup_card_number,
@@ -65,6 +61,15 @@ export async function getStarsUnitCost(env: WorkerEnv): Promise<number> {
   const row = await first<{ value: string }>(env, 'SELECT value FROM settings WHERE key = ?', STARS_COST_KEY);
   const n = row ? Number(row.value) : 0;
   return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Settings key for the channel users must join before using the bot ('' = off). */
+export const REQUIRED_CHANNEL_KEY = 'required_channel';
+
+/** The required channel as '@username', or '' when the gate is off. */
+export async function getRequiredChannel(env: WorkerEnv): Promise<string> {
+  const row = await first<{ value: string }>(env, 'SELECT value FROM settings WHERE key = ?', REQUIRED_CHANNEL_KEY);
+  return row?.value?.trim() ?? '';
 }
 
 /** Secret getter that never throws — returns '' when unset. */

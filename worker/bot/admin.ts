@@ -13,8 +13,6 @@
  *   /admin | /stats      dashboard + admin keyboard
  *   /orders              recent orders
  *   /pending             pending orders
- *   /gram                current GRAM rate + economics
- *   /setgram <toman>     manual GRAM rate override
  *   /customers           recent customers
  *   /logs                recent admin activity
  *   /adminhelp           command help
@@ -25,18 +23,13 @@ import { adminLogLabel } from '../lib/admin.js';
 import {
   getOrder, listCustomers, listOrders, listAdminLogs, logAdmin, updateOrderStatus,
 } from '../db/queries.js';
-import {
-  getCurrentGramRate, setGramRateManual,
-} from '../pricing/gram.js';
-import { getEffectiveGramCost } from '../pricing/engine.js';
 import { recordTransaction } from '../pricing/accounting.js';
 import { editMessageText, sendMessage } from './api.js';
 import { notifyOrderStatus } from './notify.js';
 import { orderStatusText } from './keyboards.js';
 
 const ADMIN_COMMANDS = new Set([
-  '/admin', '/stats', '/orders', '/pending', '/gram',
-  '/setgram', '/customers', '/logs', '/adminhelp',
+  '/admin', '/stats', '/orders', '/pending', '/customers', '/logs', '/adminhelp',
 ]);
 
 /** Extract a known admin command (ignores the @botname suffix). */
@@ -65,13 +58,12 @@ export function adminKeyboard(): unknown {
     inline_keyboard: [
       [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }, { text: '🧾 سفارش‌ها', callback_data: 'adm:orders' }],
       [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '🔍 جستجوی سفارش', callback_data: 'adm:find' }],
-      [{ text: '💰 نرخ گرام', callback_data: 'adm:gram' }, { text: '⭐ قیمت استارز', callback_data: 'adm:stars' }],
-      [{ text: '📦 محصولات', callback_data: 'adm:prods' }],
-      [{ text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }, { text: '💳 مالی', callback_data: 'adm:fin' }],
-      [{ text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }, { text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }],
-      [{ text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }, { text: '👥 مشتریان', callback_data: 'adm:customers' }],
-      [{ text: '📜 لاگ‌ها', callback_data: 'adm:logs' }, { text: '⚙️ تنظیمات', callback_data: 'adm:settings' }],
-      [{ text: '🔄 بازمحاسبه قیمت‌ها', callback_data: 'adm:recalcall' }],
+      [{ text: '📦 محصولات', callback_data: 'adm:prods' }, { text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }],
+      [{ text: '⭐ قیمت استارز', callback_data: 'adm:stars' }, { text: '📣 کانال اجباری', callback_data: 'adm:channel' }],
+      [{ text: '💳 مالی', callback_data: 'adm:fin' }, { text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }],
+      [{ text: '👥 مشتریان', callback_data: 'adm:customers' }, { text: '📜 لاگ‌ها', callback_data: 'adm:logs' }],
+      [{ text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }, { text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }],
+      [{ text: '⚙️ تنظیمات', callback_data: 'adm:settings' }, { text: '🔄 بازمحاسبه قیمت‌ها', callback_data: 'adm:recalcall' }],
     ],
   };
 }
@@ -80,15 +72,6 @@ export function adminKeyboard(): unknown {
 export async function showAdminPanel(env: WorkerEnv, chatId: number | string): Promise<void> {
   await sendMessage(env, chatId, '<b>🛠 پنل مدیریت</b>\nیک بخش را انتخاب کنید.',
     { parse_mode: 'HTML', reply_markup: adminKeyboard() });
-}
-
-export function gramKeyboard(): unknown {
-  return {
-    inline_keyboard: [
-      [{ text: '✏️ تنظیم دستی نرخ', callback_data: 'adm:gramset' }],
-      [{ text: '📊 داشبورد', callback_data: 'adm:dashboard' }],
-    ],
-  };
 }
 
 export function ordersKeyboard(orders: Order[]): unknown {
@@ -132,12 +115,6 @@ async function dashboardText(env: WorkerEnv): Promise<string> {
   return [
     '<b>⭐ Shahr Stars — پنل مدیریت</b>',
     '',
-    '<b>📊 گرام</b>',
-    `• نرخ بازار: <code>${fmt(d.gram.current_price)}</code> تومان`,
-    `• هزینهٔ مؤثر هر گرام: <code>${fmt(d.gram.effective_cost_per_gram)}</code> تومان`,
-    `• میانگین موزون: <code>${fmt(d.gram.weighted_avg_cost_per_gram)}</code> تومان`,
-    `• وضعیت: ${h(d.gram.status)} — منبع: ${h(d.gram.source)}`,
-    '',
     '<b>📦 سفارش‌ها</b>',
     `• کل: <code>${fmt(d.counts.orders)}</code>`,
     `• در انتظار: <code>${fmt(d.counts.pending_orders)}</code>`,
@@ -162,7 +139,7 @@ export async function ordersText(env: WorkerEnv, title: string, status?: string)
   return { text: lines.join('\n').trimEnd(), orders };
 }
 
-export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
+export async function orderText(_env: WorkerEnv, o: Order): Promise<string> {
   const profit = (o.total_price ?? 0) - (o.cost_toman ?? 0);
   return [
     `<b>🧾 سفارش #${h(o.id)}</b>`,
@@ -172,7 +149,6 @@ export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
     `قیمت واحد: <code>${fmt(o.unit_price)}</code> تومان`,
     `مبلغ کل: <code>${fmt(o.total_price)}</code> تومان`,
     `هزینه: <code>${fmt(o.cost_toman)}</code> تومان — سود: <code>${fmt(profit)}</code> تومان`,
-    `گرام: <code>${fmt(o.gram_amount)}</code>`,
     `گیرنده: ${h(o.recipient ?? '—')}`,
     `مشتری: <code>${o.telegram_id ?? '—'}</code>`,
     `وضعیت: ${h(orderStatusText(o))}`,
@@ -182,32 +158,13 @@ export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
   ].join('\n');
 }
 
-export async function gramText(env: WorkerEnv): Promise<string> {
-  const cur = await getCurrentGramRate(env);
-  const g = await getEffectiveGramCost(env);
-  return [
-    '<b>💰 نرخ گرام</b>',
-    '',
-    `نرخ بازار: <code>${fmt(cur?.price_toman)}</code> تومان`,
-    `وضعیت: ${h(cur?.status ?? 'نامشخص')} — منبع: ${h(cur?.source ?? '—')}`,
-    `آخرین به‌روزرسانی: ${dateTime(cur?.last_updated)}`,
-    '',
-    `حداقل خرید: <code>${fmt(g.min_buy)}</code> گرام — کارمزد انتقال: <code>${fmt(g.transfer_fee)}</code> گرام`,
-    `گرام دریافتی: <code>${fmt(g.received)}</code> گرام`,
-    `هزینهٔ مؤثر هر گرام: <code>${fmt(g.effective_cost_per_gram)}</code> تومان`,
-    `میانگین موزون هزینه: <code>${fmt(g.weighted_avg_cost_per_gram)}</code> تومان`,
-    '',
-    'برای تنظیم دستی: <code>/setgram 123456</code>',
-  ].join('\n');
-}
-
 export async function customersText(env: WorkerEnv): Promise<string> {
   const cs = await listCustomers(env, 20);
   if (cs.length === 0) return '<b>👥 مشتریان</b>\n\nموردی وجود ندارد.';
   const lines = ['<b>👥 مشتریان (۲۰ تای آخر)</b>', ''];
   for (const c of cs) {
     const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || '—';
-    lines.push(`• <code>${c.telegram_id ?? '—'}</code> ${h(name)} — گرام: <code>${fmt(c.balance_gram)}</code> — تومان: <code>${fmt(c.balance_toman)}</code>`);
+    lines.push(`• <code>${c.telegram_id ?? '—'}</code> ${h(name)} — موجودی: <code>${fmt(c.balance_toman)}</code> تومان`);
   }
   return lines.join('\n');
 }
@@ -235,8 +192,6 @@ const HELP_TEXT = [
   '<code>/admin</code> — داشبورد و منوی مدیریت',
   '<code>/orders</code> — ۱۰ سفارش اخیر',
   '<code>/pending</code> — سفارش‌های در انتظار',
-  '<code>/gram</code> — نرخ گرام و اقتصاد آن',
-  '<code>/setgram 123456</code> — تعیین دستی نرخ گرام',
   '<code>/customers</code> — مشتریان اخیر',
   '<code>/logs</code> — فعالیت‌های مدیر',
 ].join('\n');
@@ -297,11 +252,9 @@ async function showOrder(env: WorkerEnv, chatId: number, messageId: number, id: 
 export async function handleAdminCommand(
   env: WorkerEnv,
   chatId: number,
-  text: string,
+  _text: string,
   cmd: string,
 ): Promise<void> {
-  const args = text.trim().split(/\s+/).slice(1);
-
   switch (cmd) {
     case '/admin':
     case '/stats': {
@@ -320,27 +273,6 @@ export async function handleAdminCommand(
     case '/pending': {
       const { text: t, orders } = await ordersText(env, '⏳ سفارش‌های در انتظار', 'pending');
       await sendMessage(env, chatId, t, { parse_mode: 'HTML', reply_markup: ordersKeyboard(orders) });
-      return;
-    }
-
-    case '/gram': {
-      await sendMessage(env, chatId, await gramText(env), {
-        parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
-      return;
-    }
-
-    case '/setgram': {
-      const price = Number(args[0]);
-      if (!Number.isFinite(price) || price <= 0) {
-        await sendMessage(env, chatId, '❌ قیمت نامعتبر. مثال: <code>/setgram 123456</code>', { parse_mode: 'HTML' });
-        return;
-      }
-      await setGramRateManual(env, price);
-      await logAdmin(env, adminLogLabel(chatId), 'تنظیم دستی نرخ گرام (تلگرام)', String(price));
-      await sendMessage(env, chatId, await gramText(env), {
-        parse_mode: 'HTML', reply_markup: gramKeyboard(),
-      });
       return;
     }
 
@@ -391,13 +323,6 @@ export async function handleAdminCallback(
       const { text: t, orders } = await ordersText(env, '⏳ سفارش‌های در انتظار', 'pending');
       await editMessageText(env, chatId, messageId, t, {
         parse_mode: 'HTML', reply_markup: ordersKeyboard(orders),
-      });
-      return;
-    }
-
-    if (data === 'adm:gram') {
-      await editMessageText(env, chatId, messageId, await gramText(env), {
-        parse_mode: 'HTML', reply_markup: gramKeyboard(),
       });
       return;
     }

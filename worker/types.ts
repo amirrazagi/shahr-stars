@@ -25,8 +25,6 @@ export type ApiResult<T = unknown> = ApiOk<T> | ApiErr;
 
 // ── Settings ────────────────────────────────────────────────────────────────
 export interface StoreSettings {
-  gram_min_buy: number;
-  gram_transfer_fee: number;
   shop_name: string;
   shop_tagline: string;
   topup_card_number: string;
@@ -34,20 +32,9 @@ export interface StoreSettings {
   topup_min_toman: number;
 }
 
-// ── Gram rate ───────────────────────────────────────────────────────────────
-export interface GramRateCurrent {
-  id: number;
-  price_toman: number;
-  previous_price: number | null;
-  source: string;
-  status: 'ok' | 'stale' | 'error';
-  is_valid: number;
-  last_updated: number;
-}
-
 // ── Products ────────────────────────────────────────────────────────────────
 export type ProfitMethod = 'percent' | 'fixed' | 'tiered' | 'manual';
-export type CostSource = 'manual' | 'stars' | 'labor' | 'gram' | 'reaction';
+export type CostSource = 'manual' | 'stars' | 'labor' | 'reaction';
 
 export interface Product {
   id: string;
@@ -55,10 +42,8 @@ export interface Product {
   name: string;
   description: string | null;
   image_url: string | null;
-  cost_gram: number | null;
   cost_toman: number | null;
   cost_source: CostSource;
-  gram_amount: number;
   profit_method: ProfitMethod;
   profit_value: number;
   tiered_config: string | null;
@@ -94,7 +79,6 @@ export interface Customer {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
-  balance_gram: number;
   balance_toman: number;
   created_at: number;
   updated_at: number;
@@ -117,14 +101,12 @@ export interface Order {
   unit_price: number;
   total_price: number;
   cost_toman: number;
-  gram_amount: number;
   status: OrderStatus;
   payment_status: PaymentStatus;
   delivery_status: DeliveryStatus;
   recipient: string | null;
   tracking_code: string | null;
   notes: string | null;
-  gram_received: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -132,7 +114,6 @@ export interface Order {
 // ── Pricing engine ───────────────────────────────────────────────────────────
 export interface PricingInput {
   cost_toman: number;
-  gram_amount: number;
   profit_method: ProfitMethod;
   profit_value: number;
   tiered_config: string | null;
@@ -144,14 +125,4 @@ export interface PricingResult {
   sale_price: number;
   profit: number;
   cost: number;
-}
-
-export interface GramEconomics {
-  market_price_toman: number;        // manual GRAM price (toman per gram)
-  min_buy: number;                   // grams bought
-  transfer_fee: number;              // gram fee
-  received: number;                  // min_buy - fee
-  total_cost_toman: number;          // min_buy * market_price
-  effective_cost_per_gram: number;   // total_cost / received
-  weighted_avg_cost_per_gram: number; // across all lots (accounting basis)
 }
