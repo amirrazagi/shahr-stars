@@ -36,6 +36,7 @@ import {
   approveTopup, createTopupRequest, DAILY_TOPUP_LIMIT_TOMAN, getTopup, rejectTopup, remainingTopupToday,
 } from '../lib/topup-limit.js';
 import { invoiceRichHtml } from './invoice.js';
+import { buyerRecipient } from '../lib/recipient.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -140,15 +141,6 @@ async function sendStarsIntro(env: WorkerEnv, chatId: number | string): Promise<
   console.warn('[bot] sendRichMessage rejected; sending inline Stars menu');
   await sendMessage(env, chatId, bold(STARS_INTRO.join('\n\n')),
     { parse_mode: 'HTML', reply_markup: starsQuantityKeyboard(), flow: true });
-}
-
-/**
- * Who receives the order when it is the buyer: their @username, or their name and
- * Telegram ID when they have no username (so the invoice never shows a placeholder).
- */
-function buyerRecipient(u: { telegram_id?: number | null; username?: string | null; first_name?: string | null }): string {
-  if (u.username) return `@${u.username}`;
-  return `${u.first_name?.trim() || 'کاربر'} (شناسه: ${u.telegram_id ?? '—'})`;
 }
 
 /** Ask who receives the Stars: the buyer, or a @username typed without the @. */
