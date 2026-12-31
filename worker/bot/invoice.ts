@@ -13,7 +13,6 @@ export interface InvoiceInput {
   recipient: string;
   confirmData: string;
   cancelData: string;
-  walletData?: string;
 }
 
 const b = (s: string): string => `<b>${escHtml(s)}</b>`;
@@ -45,10 +44,5 @@ export function invoiceRichHtml(inv: InvoiceInput): string {
     `<tg-button type="callback_data" style="success" data="${attr(inv.confirmData)}">✅ تأیید</tg-button>`,
     `<tg-button type="callback_data" style="danger" data="${attr(inv.cancelData)}">❌ لغو خرید</tg-button>`,
     '</tg-button-row>',
-    ...(inv.walletData ? [
-      '<tg-button-row>',
-      `<tg-button type="callback_data" style="primary" data="${attr(inv.walletData)}">💳 محاسبه با موجودی من</tg-button>`,
-      '</tg-button-row>',
-    ] : []),
   ].join('');
 }

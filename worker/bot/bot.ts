@@ -211,7 +211,6 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
     recipient: order.recipient ?? 'حساب خودتان',
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
-    walletData: `wpay:${order.id}`,
   });
   if (await sendRichMessage(env, chatId, invoice, { flow: true })) return;
   console.warn('[bot] Stars invoice rich message rejected; sending plain invoice');
@@ -231,7 +230,6 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
     reply_markup: {
       inline_keyboard: [
         [{ text: '✅ تأیید و ثبت نهایی', callback_data: `pay:${order.id}` }],
-        [{ text: '💳 محاسبه با موجودی من', callback_data: `wpay:${order.id}` }],
         [{ text: '⚠️ انصراف', callback_data: 'cancel' }],
       ],
     },
@@ -406,7 +404,6 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     recipient: order.recipient ?? 'حساب خودتان',
     confirmData: `pay:${order.id}`,
     cancelData: 'cancel',
-    walletData: `wpay:${order.id}`,
   });
   if (await sendRichMessage(env, chatId, invoice, { flow: true })) return;
   console.warn('[bot] invoice rich message rejected; sending plain invoice');
@@ -427,7 +424,6 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
     reply_markup: {
       inline_keyboard: [
         [{ text: '✅ تأیید و ثبت نهایی', callback_data: `pay:${order.id}` }],
-        [{ text: '💳 محاسبه با موجودی من', callback_data: `wpay:${order.id}` }],
         [{ text: '⚠️ انصراف', callback_data: 'cancel' }],
       ],
     },
