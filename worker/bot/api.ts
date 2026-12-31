@@ -30,12 +30,23 @@ export async function sendMessage(
   text: string,
   options: { parse_mode?: string; reply_markup?: unknown; disable_web_page_preview?: boolean } = {},
 ): Promise<boolean> {
-  const r = await call(env, 'sendMessage', {
+  const payload = {
     chat_id: chatId, text,
     parse_mode: options.parse_mode,
     reply_markup: options.reply_markup,
     disable_web_page_preview: options.disable_web_page_preview ?? true,
-  });
+  };
+  let r = await call(env, 'sendMessage', payload);
+  if (!r && options.parse_mode === 'MarkdownV2') {
+    // Telegram rejects malformed MarkdownV2 (an unescaped . ! ( ) etc.) and the
+    // customer would get nothing. Resend once as plain text so they still see it.
+    console.warn('[bot] MarkdownV2 rejected; resending as plain text');
+    r = await call(env, 'sendMessage', {
+      ...payload,
+      text: text.replace(/\\(.)/g, '$1').replace(/[*`]/g, ''),
+      parse_mode: undefined,
+    });
+  }
   return !!r;
 }
 
