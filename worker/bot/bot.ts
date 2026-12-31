@@ -29,7 +29,8 @@ import {
 } from '../db/queries.js';
 import { computeOrderTotal, computeProductPricing, getEffectiveGramCost } from '../pricing/engine.js';
 import { first } from '../db/d1.js';
-import { adminCommandOf, handleAdminCommand, handleAdminCallback } from './admin.js';
+import { adminCommandOf, handleAdminCommand, handleAdminCallback, showAdminPanel } from './admin.js';
+import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
 import { notifyOrderStatus } from './notify.js';
 
 interface BotState {
@@ -73,10 +74,10 @@ async function refreshProduct(env: WorkerEnv, p: Product): Promise<Product> {
 const fmtToman = (n: number | null | undefined): string =>
   `${Math.round(Number(n ?? 0)).toLocaleString('fa-IR')} تومان`;
 
-async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName?: string): Promise<void> {
+async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName: string | undefined, isAdmin: boolean): Promise<void> {
   await sendMessage(env, chatId,
     bold(`👋 سلام ${firstName ?? 'کاربر'}!\nبه Shahr Stars خوش آمدید.\n👈 یکی از گزینه‌های پایین صفحه را انتخاب کنید.`),
-    { parse_mode: 'HTML', reply_markup: customerReplyKeyboard() });
+    { parse_mode: 'HTML', reply_markup: customerReplyKeyboard(isAdmin) });
 }
 
 async function showMainMenu(env: WorkerEnv, chatId: number | string): Promise<void> {
@@ -232,7 +233,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
   // /start, /menu and "home": one welcome message with the reply keyboard.
   if (text === '/start' || text === '/menu' || text === '🏠 منوی اصلی') {
     await clearState(env, chatId);
-    await sendWelcome(env, chatId, user.first_name);
+    await sendWelcome(env, chatId, user.first_name, isAdminTelegram(env, user.id));
     return;
   }
 
@@ -288,7 +289,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
   }
 
   // default: show the welcome and keyboard again
-  await sendWelcome(env, chatId, user.first_name);
+  await sendWelcome(env, chatId, user.first_name, isAdminTelegram(env, user.id));
 }
 
 async function handleCallback(
@@ -383,6 +384,15 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
           await handleAdminCommand(env, chatId, msg.text, cmd);
           return { status: 200, handled: true };
         }
+        if (msg.text.trim() === REPLY_LABELS.adminPanel) {
+          await cancelAdminInput(env, chatId);
+          await showAdminPanel(env, chatId);
+          return { status: 200, handled: true };
+        }
+        // Owner is typing a value for a pending panel action (price, stock...).
+        if (await handleAdminInput(env, chatId, msg.text)) {
+          return { status: 200, handled: true };
+        }
       }
       await handleText(env, chatId, msg.text, {
         id: msg.from.id, username: msg.from.username, first_name: msg.from.first_name,
@@ -395,7 +405,10 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
       const chatId = cb.message?.chat?.id ?? cb.from.id;
       if (cb.data.startsWith('adm:')) {
         if (isAdminTelegram(env, cb.from?.id)) {
-          await handleAdminCallback(env, chatId, cb.message?.message_id ?? 0, cb.data, cb.id);
+          await answerCallbackQuery(env, cb.id, '');
+          const messageId = cb.message?.message_id ?? 0;
+          const handled = await handleAdminPanelCallback(env, chatId, messageId, cb.data);
+          if (!handled) await handleAdminCallback(env, chatId, messageId, cb.data, cb.id);
         } else {
           // Not the owner: acknowledge and reveal nothing.
           await answerCallbackQuery(env, cb.id, '');

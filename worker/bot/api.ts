@@ -50,6 +50,22 @@ export async function sendMessage(
   return !!r;
 }
 
+/** Send a UTF-8 CSV file (with BOM so Excel shows Persian correctly). */
+export async function sendDocument(
+  env: WorkerEnv,
+  chatId: number | string,
+  filename: string,
+  content: string,
+  caption?: string,
+): Promise<boolean> {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption);
+  form.append('document', new Blob(['\uFEFF' + content], { type: 'text/csv' }), filename);
+  const data = await fetchJson(`${API}/bot${token(env)}/sendDocument`, { method: 'POST', body: form }, 20000);
+  return !!(data && typeof data === 'object' && (data as { ok?: boolean }).ok);
+}
+
 export async function answerCallbackQuery(env: WorkerEnv, callbackQueryId: string, text?: string): Promise<void> {
   await call(env, 'answerCallbackQuery', { callback_query_id: callbackQueryId, text });
 }
