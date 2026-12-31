@@ -4,7 +4,7 @@
  * Routes:
  *   /webhook, /bot/*    → Telegram webhook (secret-protected); the owner's
  *                         admin panel lives inside the bot
- *   /api/public/*       → public read-only endpoints (catalog / pricing)
+ *   /api/public/*       → public read-only endpoint (catalog)
  *   /api/health         → health check
  *   *                   → 404
  *
@@ -13,7 +13,7 @@ import type { WorkerEnv } from './types.js';
 import { ensureSchema } from './db/schema.js';
 import { handleTelegramWebhook } from './webhook/telegram.js';
 import { listCategories, listProducts } from './db/queries.js';
-import { computeProductPricing, getEffectiveGramCost } from './pricing/engine.js';
+import { computeProductPricing } from './pricing/engine.js';
 
 export interface WorkerExports {
   fetch: (req: Request, env: WorkerEnv, ctx: ExecutionContext) => Promise<Response>;
@@ -50,14 +50,6 @@ export default {
           result.push({ ...cat, products: withPrice });
         }
         return Response.json({ ok: true, data: result });
-      }
-      if (path === '/api/public/price' && req.method === 'GET') {
-        const gram = await getEffectiveGramCost(env);
-        return Response.json({ ok: true, data: {
-          gram_price_toman: gram.market_price_toman,
-          effective_cost_per_gram: gram.effective_cost_per_gram,
-          weighted_avg_cost_per_gram: gram.weighted_avg_cost_per_gram,
-        } });
       }
 
       return Response.json({ ok: false, error: 'not found' }, { status: 404 });

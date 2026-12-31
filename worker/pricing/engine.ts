@@ -3,12 +3,8 @@
  *
  * Cost basis → profit method → rounded sale price.
  *
- * Cost basis sources:
- *   - stars:    star consumption cost (gram consumed × effective gram cost)
- *   - reaction: star cost + execution fee
- *   - labor:    fixed labor cost (manual)
- *   - gram:     gram recharge (grams × effective gram cost + transfer)
- *   - manual:   admin-entered cost
+ * Cost basis: the admin enters the purchase cost in toman for every product
+ *   (manual, labor, stars, reaction). There is no gram rate.
  *
  * Profit methods:
  *   - percent:  cost × (1 + p/100)
@@ -16,63 +12,12 @@
  *   - tiered:   slabs by quantity, each with its own percent or fixed profit
  *   - manual:   admin-set sale price directly
  */
-import type {
-  GramEconomics, PricingInput, PricingResult, StoreSettings, WorkerEnv,
-} from '../types.js';
-import { getSettings } from '../config.js';
-import { getCurrentGramRate } from './gram.js';
-import { all } from '../db/d1.js';
-
-interface Lot {
-  received_amount: number;
-  cost_toman: number;
-}
+import type { PricingInput, PricingResult, WorkerEnv } from '../types.js';
 
 /** Round UP to the nearest `roundTo` toman (0 = no rounding). */
 export function roundSalePrice(value: number, roundTo: number): number {
   if (!roundTo || roundTo <= 0) return Math.round(value * 100) / 100;
   return Math.ceil(value / roundTo) * roundTo;
-}
-
-/**
- * Compute GRAM economics: the *effective cost per received gram*.
- * total_cost = min_buy × market_price
- * received    = min_buy - transfer_fee
- * eff_cost    = total_cost / received
- *
- * The weighted-average cost across all recorded purchase lots (accounting
- * basis) is also returned so the shop uses real inventory cost, not the spot.
- */
-export async function getEffectiveGramCost(env: WorkerEnv): Promise<GramEconomics> {
-  const settings = await getSettings(env);
-  const rate = await getCurrentGramRate(env);
-
-  const market = rate && rate.is_valid ? rate.price_toman : 0;
-  const minBuy = settings.gram_min_buy;
-  const fee = settings.gram_transfer_fee;
-  const received = minBuy - fee;
-  const totalCost = market * minBuy;
-  const effective = received > 0 ? totalCost / received : 0;
-
-  const lots = await all<Lot>(env,
-    'SELECT received_amount, cost_toman FROM gram_lots WHERE received_amount > 0');
-  let totalReceived = 0;
-  let totalCost2 = 0;
-  for (const l of lots) {
-    totalReceived += l.received_amount;
-    totalCost2 += l.cost_toman;
-  }
-  const weighted = totalReceived > 0 ? totalCost2 / totalReceived : effective;
-
-  return {
-    market_price_toman: market,
-    min_buy: minBuy,
-    transfer_fee: fee,
-    received,
-    total_cost_toman: totalCost,
-    effective_cost_per_gram: effective,
-    weighted_avg_cost_per_gram: weighted,
-  };
 }
 
 interface TierSlab { min?: number; percent?: number; fixed?: number; }
@@ -125,10 +70,9 @@ export function calculateSalePrice(input: PricingInput): PricingResult {
     case 'tiered': {
       // quantity-aware: tiered profit scales with the quantity/amount.
       // We compute per-unit cost then apply the tier for the quantity.
-      const qty = input.gram_amount > 0 ? input.gram_amount : 1;
-      const perUnitCost = cost;
-      const unitProfit = resolveTier(input.tiered_config, qty, perUnitCost);
-      profit = unitProfit * qty;
+      // Per-unit basis: the tier is picked for one unit.
+      const unitProfit = resolveTier(input.tiered_config, 1, cost);
+      profit = unitProfit;
       sale = cost + profit;
       break;
     }
@@ -147,16 +91,13 @@ export function calculateSalePrice(input: PricingInput): PricingResult {
 }
 
 /**
- * Recompute a product's cost basis (toman) from its cost source, then its
- * sale price. Returns the updated pricing numbers; does not persist.
+ * Recompute a product's sale price from its cost (toman, entered by the admin)
+ * and its profit config. Returns the updated pricing numbers; does not persist.
  */
 export async function computeProductPricing(
-  env: WorkerEnv,
+  _env: WorkerEnv,
   product: {
-    cost_gram: number | null;
     cost_toman: number | null;
-    cost_source: string;
-    gram_amount: number;
     profit_method: string;
     profit_value: number;
     tiered_config: string | null;
@@ -164,34 +105,10 @@ export async function computeProductPricing(
     sale_price: number | null;
   },
 ): Promise<{ cost_toman: number; sale_price: number; profit: number }> {
-  const gram = await getEffectiveGramCost(env);
-
-  let costToman = product.cost_toman ?? 0;
-
-  switch (product.cost_source) {
-    case 'stars':
-    case 'reaction': {
-      // star consumption: gram_amount grams of star cost × effective gram cost
-      costToman = (product.gram_amount ?? 0) * gram.weighted_avg_cost_per_gram;
-      break;
-    }
-    case 'gram': {
-      // recharge: gram_amount × effective gram cost (+ transfer already in effective)
-      costToman = (product.gram_amount ?? 0) * gram.weighted_avg_cost_per_gram;
-      break;
-    }
-    case 'labor':
-    case 'manual': {
-      costToman = product.cost_toman ?? 0;
-      break;
-    }
-    default:
-      costToman = product.cost_toman ?? 0;
-  }
+  const costToman = Math.max(0, Number(product.cost_toman) || 0);
 
   const result = calculateSalePrice({
     cost_toman: costToman,
-    gram_amount: product.gram_amount,
     profit_method: product.profit_method as PricingInput['profit_method'],
     profit_value: product.profit_value,
     tiered_config: product.tiered_config,
@@ -215,7 +132,6 @@ export function starsTotal(unitPrice: number, qty: number): number {
 export function computeOrderTotal(
   product: {
     cost_toman: number | null;
-    gram_amount: number;
     profit_method: string;
     profit_value: number;
     tiered_config: string | null;

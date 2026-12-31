@@ -1,49 +1,9 @@
 /**
- * Accounting & inventory: GRAM purchase lots, transactions, reports, CSV export.
+ * Accounting: transactions, profit reports and CSV export.
  */
 import type { WorkerEnv } from '../types.js';
 import { genId } from '../lib/crypto.js';
 import { all, first, run } from '../db/d1.js';
-
-// ── GRAM inventory lots (weighted-average cost) ─────────────────────────────
-
-export interface GramLotInput {
-  purchasedAmount: number;   // grams bought (manual entry)
-  costToman: number;         // total toman spent
-  gramPrice: number;         // raw market price at purchase
-}
-
-/** Record a GRAM purchase lot and the corresponding expense transaction. */
-export async function addGramLot(env: WorkerEnv, lot: GramLotInput, reference?: string): Promise<string> {
-  const received = Math.max(0, lot.purchasedAmount); // fee handled by caller via economics
-  const unitCost = received > 0 ? lot.costToman / received : lot.costToman;
-  const id = genId('lot');
-  const now = Math.floor(Date.now() / 1000);
-
-  await run(env,
-    `INSERT INTO gram_lots (id, purchased_amount, received_amount, cost_toman, unit_cost, gram_price, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    id, lot.purchasedAmount, received, lot.costToman, unitCost, lot.gramPrice, now);
-
-  await recordTransaction(env, {
-    type: 'purchase_gram',
-    reference: reference ?? id,
-    amount_toman: -lot.costToman,
-    gram_amount: lot.purchasedAmount,
-    cost_toman: lot.costToman,
-    description: `خرید گرام — ${lot.purchasedAmount} گرام`,
-  });
-
-  return id;
-}
-
-/** Weighted-average cost per RECEIVED gram across all lots. */
-export async function getWeightedAvgCostPerGram(env: WorkerEnv): Promise<number> {
-  const row = await first<{ cost: number; grams: number }>(env,
-    `SELECT COALESCE(SUM(cost_toman),0) AS cost, COALESCE(SUM(received_amount),0) AS grams
-     FROM gram_lots WHERE received_amount > 0`);
-  return row && row.grams > 0 ? row.cost / row.grams : 0;
-}
 
 // ── Transactions ──────────────────────────────────────────────────────────────
 
@@ -53,7 +13,6 @@ export interface TransactionInput {
   order_id?: string;
   customer_id?: string;
   amount_toman: number;
-  gram_amount?: number;
   fee_toman?: number;
   cost_toman?: number;
   profit_toman?: number;
@@ -65,10 +24,10 @@ export async function recordTransaction(env: WorkerEnv, tx: TransactionInput): P
   const now = Math.floor(Date.now() / 1000);
   await run(env,
     `INSERT INTO transactions
-      (id, type, reference, order_id, customer_id, amount_toman, gram_amount, fee_toman, cost_toman, profit_toman, description, created_at)
+      (id, type, reference, order_id, customer_id, amount_toman, fee_toman, cost_toman, profit_toman, description, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, tx.type, tx.reference ?? null, tx.order_id ?? null, tx.customer_id ?? null,
-    tx.amount_toman, tx.gram_amount ?? null, tx.fee_toman ?? 0,
+    tx.amount_toman, tx.fee_toman ?? 0,
     tx.cost_toman ?? 0, tx.profit_toman ?? null, tx.description ?? null, now);
   return id;
 }
@@ -96,10 +55,6 @@ export async function listTransactions(env: WorkerEnv, f: TransactionFilter = {}
 // ── Accounting summary ────────────────────────────────────────────────────────
 
 export interface AccountingSummary {
-  total_gram_purchased: number;
-  total_gram_received: number;
-  total_transfer_cost: number;
-  weighted_avg_cost_per_gram: number;
   total_service_cost: number;
   total_sales: number;
   total_profit: number;
@@ -111,17 +66,6 @@ export interface AccountingSummary {
 export async function getAccountingSummary(env: WorkerEnv, rangeDays = 90): Promise<AccountingSummary> {
   const now = Math.floor(Date.now() / 1000);
   const from = now - rangeDays * 86400;
-
-  const lots = await first<{ purchased: number; received: number; cost: number }>(env,
-    `SELECT COALESCE(SUM(purchased_amount),0) AS purchased, COALESCE(SUM(received_amount),0) AS received,
-            COALESCE(SUM(cost_toman),0) AS cost FROM gram_lots WHERE created_at >= ?`, from);
-
-  const avgRow = await first<{ c: number; g: number }>(env,
-    `SELECT COALESCE(SUM(cost_toman),0) AS c, COALESCE(SUM(received_amount),0) AS g FROM gram_lots WHERE received_amount > 0`);
-  const weighted = avgRow && avgRow.g > 0 ? avgRow.c / avgRow.g : 0;
-
-  // transfer cost = difference between grams purchased and received, valued at avg cost
-  const transferCost = ((lots?.purchased ?? 0) - (lots?.received ?? 0)) * weighted;
 
   const salesRow = await first<{ sales: number; cost: number }>(env,
     `SELECT COALESCE(SUM(total_price),0) AS sales, COALESCE(SUM(cost_toman),0) AS cost
@@ -147,10 +91,6 @@ export async function getAccountingSummary(env: WorkerEnv, rangeDays = 90): Prom
      GROUP BY month ORDER BY month DESC LIMIT 24`, from);
 
   return {
-    total_gram_purchased: lots?.purchased ?? 0,
-    total_gram_received: lots?.received ?? 0,
-    total_transfer_cost: transferCost,
-    weighted_avg_cost_per_gram: weighted,
     total_service_cost: salesRow?.cost ?? 0,
     total_sales: salesRow?.sales ?? 0,
     total_profit: (salesRow?.sales ?? 0) - (salesRow?.cost ?? 0),
@@ -173,7 +113,7 @@ export async function exportTransactionsCsv(env: WorkerEnv, f: TransactionFilter
   const rows = (await listTransactions(env, { ...f, limit: 1000 })) as Record<string, unknown>[];
   const header = [
     'id', 'type', 'reference', 'order_id', 'customer_id',
-    'amount_toman', 'gram_amount', 'fee_toman', 'cost_toman', 'profit_toman', 'description', 'created_at',
+    'amount_toman', 'fee_toman', 'cost_toman', 'profit_toman', 'description', 'created_at',
   ];
   const lines = [header.join(',')];
   for (const r of rows) {

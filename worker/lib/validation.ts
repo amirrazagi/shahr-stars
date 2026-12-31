@@ -44,8 +44,8 @@ export function isProfitMethod(v: unknown): v is 'percent' | 'fixed' | 'tiered' 
 }
 
 /** Strict whitelist check for cost source. */
-export function isCostSource(v: unknown): v is 'manual' | 'stars' | 'labor' | 'gram' | 'reaction' {
-  return ['manual', 'stars', 'labor', 'gram', 'reaction'].includes(v as string);
+export function isCostSource(v: unknown): v is 'manual' | 'stars' | 'labor' | 'reaction' {
+  return ['manual', 'stars', 'labor', 'reaction'].includes(v as string);
 }
 
 /** Ensure a string is safe for SQL via parameter binding (always used with ?). */
@@ -54,7 +54,7 @@ export function safeString(v: unknown, max = 5000): string {
   return v.slice(0, max);
 }
 
-/** Validate and sanitize a decimal amount (gram / money). */
+/** Validate and sanitize a decimal amount. */
 export function toDecimal(v: unknown, field: string, opts: { min?: number; max?: number; precision?: number } = {}): number {
   const n = toNum(v, field, opts);
   const p = opts.precision ?? 8;

@@ -28,13 +28,11 @@ import {
 // ── Labels & rules ──────────────────────────────────────────────────────────
 
 const SOURCE_LABELS: Record<string, string> = {
-  manual: 'دستی (تومان)',
-  labor: 'کار/خدمت (تومان)',
-  stars: 'استارز (گرام)',
-  reaction: 'ری‌اکشن (گرام)',
-  gram: 'شارژ گرام (گرام)',
+  manual: 'دستی',
+  labor: 'کار/خدمت',
+  stars: 'استارز',
+  reaction: 'ری‌اکشن',
 };
-const GRAM_SOURCES = new Set(['stars', 'reaction', 'gram']);
 const METHOD_LABELS: Record<string, string> = {
   percent: 'درصد سود',
   fixed: 'مبلغ ثابت سود',
@@ -46,7 +44,6 @@ const PRODUCT_TEXT_FIELDS: Record<ProductTextField, string> = {
   description: 'توضیحات',
   image_url: 'آدرس تصویر (https)',
   cost_toman: 'هزینه خرید (تومان)',
-  gram_amount: 'مقدار گرام در هر واحد',
   profit_value: 'مقدار سود',
   sale_price: 'قیمت فروش دستی (تومان)',
   sort_order: 'ترتیب نمایش',
@@ -71,7 +68,6 @@ export function productText(p: Product): string {
     `قیمت خرید: ${fmt(p.cost_toman)} تومان`,
     `قیمت فروش: ${fmt(p.sale_price)} تومان`,
     `روش سود: ${escHtml(p.profit_method)} — مقدار: ${fmt(p.profit_value)}`,
-    `گرام در هر واحد: ${p.gram_amount}`,
     `گرد کردن: ${p.round_to ? fmt(p.round_to) : 'بدون'}`,
   ].join('\n');
 }
@@ -233,7 +229,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
   const back = { inline_keyboard: [[cancelBtn]] };
   switch (step) {
     case 'name':
-      return { text: '<b>➕ محصول جدید — ۱ از ۷</b>\nنام محصول را بفرستید.\nبرای لغو /cancel.', kb: back };
+      return { text: '<b>➕ محصول جدید — ۱ از ۸</b>\nنام محصول را بفرستید.\nبرای لغو /cancel.', kb: back };
     case 'category': {
       const cats = await listCategories(env);
       if (cats.length === 0) {
@@ -243,7 +239,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
         };
       }
       return {
-        text: '<b>➕ محصول جدید — ۲ از ۷</b>\nدسته‌بندی را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — ۲ از ۸</b>\nدسته‌بندی را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...cats.map((c, i) => [{ text: `${c.icon || '📦'} ${c.name}`, callback_data: `adm:npcat:${i}` }]),
@@ -254,7 +250,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
     }
     case 'source':
       return {
-        text: '<b>➕ محصول جدید — ۳ از ۷</b>\nمنبع هزینه را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — ۳ از ۸</b>\nمنبع هزینه را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...Object.keys(SOURCE_LABELS).map((s) => [{ text: SOURCE_LABELS[s], callback_data: `adm:npsrc:${s}` }]),
@@ -262,13 +258,11 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
           ],
         },
       };
-    case 'gram_amount':
-      return { text: '<b>➕ محصول جدید — ۴ از ۷</b>\nمقدار گرام مصرفی در هر واحد را بفرستید (عدد).', kb: back };
     case 'cost_toman':
-      return { text: '<b>➕ محصول جدید — ۴ از ۷</b>\nهزینه خرید به تومان را بفرستید (عدد).', kb: back };
+      return { text: '<b>➕ محصول جدید — ۴ از ۸</b>\nهزینه خرید به تومان را بفرستید (عدد).', kb: back };
     case 'method':
       return {
-        text: '<b>➕ محصول جدید — ۵ از ۷</b>\nروش محاسبه قیمت فروش را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — ۵ از ۸</b>\nروش محاسبه قیمت فروش را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...Object.keys(METHOD_LABELS).map((m) => [{ text: METHOD_LABELS[m], callback_data: `adm:npmth:${m}` }]),
@@ -278,11 +272,11 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
       };
     case 'profit_value':
       return {
-        text: `<b>➕ محصول جدید — ۶ از ۷</b>\n${draft.profit_method === 'percent' ? 'درصد سود' : 'مبلغ سود (تومان)'} را بفرستید (عدد).`,
+        text: `<b>➕ محصول جدید — ۶ از ۸</b>\n${draft.profit_method === 'percent' ? 'درصد سود' : 'مبلغ سود (تومان)'} را بفرستید (عدد).`,
         kb: back,
       };
     case 'sale_price':
-      return { text: '<b>➕ محصول جدید — ۶ از ۷</b>\nقیمت فروش دستی (تومان) را بفرستید (عدد).', kb: back };
+      return { text: '<b>➕ محصول جدید — ۶ از ۸</b>\nقیمت فروش دستی (تومان) را بفرستید (عدد).', kb: back };
     case 'round':
       return {
         text: '<b>➕ محصول جدید — ۷ از ۸</b>\nگرد کردن قیمت فروش را انتخاب کنید.',
@@ -302,7 +296,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
         `نام: ${escHtml(draft.name ?? '')}`,
         `دسته‌بندی: ${escHtml(cat?.name ?? '—')}`,
         `منبع هزینه: ${SOURCE_LABELS[draft.cost_source ?? ''] ?? '—'}`,
-        `هزینه خرید: ${fmt(draft.cost_toman)} تومان — گرام: ${draft.gram_amount ?? 0}`,
+        `هزینه خرید: ${fmt(draft.cost_toman)} تومان`,
         `روش سود: ${METHOD_LABELS[draft.profit_method ?? ''] ?? '—'} — مقدار: ${fmt(draft.profit_value)}`,
         draft.profit_method === 'manual' ? `قیمت فروش دستی: ${fmt(draft.sale_price)} تومان` : '',
         `گرد کردن: ${draft.round_to ? fmt(draft.round_to) : 'بدون'}`,
@@ -561,8 +555,8 @@ export async function handleCatalogCallback(
       const st = await wizardAt(env, chatId, messageId, 'source');
       if (!st) return true;
       if (!isCostSource(a)) return true;
-      const draft: ProductDraft = { ...st.draft, cost_source: a, cost_toman: 0, gram_amount: 0 };
-      await enterNewStep(env, chatId, messageId, GRAM_SOURCES.has(a) ? 'gram_amount' : 'cost_toman', draft);
+      const draft: ProductDraft = { ...st.draft, cost_source: a, cost_toman: 0 };
+      await enterNewStep(env, chatId, messageId, 'cost_toman', draft);
       return true;
     }
     case 'npmth': {
@@ -594,7 +588,6 @@ export async function handleCatalogCallback(
         category_id: d.category_id,
         cost_source: d.cost_source,
         cost_toman: d.cost_toman ?? 0,
-        gram_amount: d.gram_amount ?? 0,
         profit_method: d.profit_method,
         profit_value: d.profit_value ?? 0,
         sale_price: d.profit_method === 'manual' ? (d.sale_price ?? 0) : null,
@@ -787,12 +780,6 @@ async function handleNewProductText(
     case 'name': {
       if (!t || t.length > 100) return invalid('نام باید بین ۱ تا ۱۰۰ نویسه باشد.');
       await enterFromText(env, chatId, 'category', { ...draft, name: t });
-      return true;
-    }
-    case 'gram_amount': {
-      const n = parseNum(t);
-      if (n === null || n < 0) return invalid('عدد نامعتبر است.');
-      await enterFromText(env, chatId, 'method', { ...draft, gram_amount: n });
       return true;
     }
     case 'cost_toman': {
