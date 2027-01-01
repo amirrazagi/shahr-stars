@@ -49,6 +49,6 @@ export function topupCardHtml(c: TopupCardInput): string {
     row('شماره کارت', `<b><code>${escHtml(c.cardNumber)}</code></b>`),
     row('به نام', b(c.holder || '—')),
     '</table>',
-    `<p>${b('بعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.')}</p>`,
+    `<p>${b('بعد از واریز عکس رسید را ارسال کنید')}</p>`,
   ].join('');
 }

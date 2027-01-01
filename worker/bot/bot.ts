@@ -542,7 +542,7 @@ async function requestTopup(env: WorkerEnv, chatId: number | string, user: { id:
   if (await sendRichMessage(env, chatId, card)) return;
   console.warn('[bot] top-up card rich message rejected; sending plain details');
   await sendMessage(env, chatId,
-    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.</b>`,
+    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز عکس رسید را ارسال کنید</b>`,
     { parse_mode: 'HTML' });
 }
 
