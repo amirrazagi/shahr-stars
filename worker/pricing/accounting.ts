@@ -26,7 +26,7 @@ export async function recordTransaction(env: WorkerEnv, tx: TransactionInput): P
   await run(env,
     `INSERT INTO transactions
       (id, type, reference, order_id, customer_id, amount_toman, fee_toman, cost_toman, profit_toman, description, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id, tx.type, tx.reference ?? null, tx.order_id ?? null, tx.customer_id ?? null,
     tx.amount_toman, tx.fee_toman ?? 0,
     tx.cost_toman ?? 0, tx.profit_toman ?? null, tx.description ?? null, now);

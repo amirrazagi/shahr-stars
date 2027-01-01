@@ -44,7 +44,8 @@ export type Pending =
   | { action: 'cfield'; id: string; field: CategoryTextField }
   | { action: 'ofield'; id: string; field: 'recipient' | 'notes' }
   | { action: 'setting'; key: string }
-  | { action: 'find' };
+  | { action: 'find' }
+  | { action: 'transferfee' };
 
 const pendingKey = (chatId: number | string) => `bot:admin:await:${chatId}`;
 
