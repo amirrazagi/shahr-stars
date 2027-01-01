@@ -14,6 +14,7 @@ import menuSql from '../../migrations/0002_menu_categories.sql';
 import walletSql from '../../migrations/0003_wallet_topups.sql';
 import walletV4Sql from '../../migrations/0004_topup_requests.sql';
 import orderNoSql from '../../migrations/0005_order_number.sql';
+import premiumSql from '../../migrations/0006_premium_products.sql';
 
 /** Every table the schema creates; used to detect a complete setup. */
 const TABLES = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
@@ -74,6 +75,7 @@ const ONCE_MIGRATIONS = [
   { name: 'wallet v3', marker: 'wallet_v3_applied', sql: walletSql },
   { name: 'wallet v4', marker: 'wallet_v4_applied', sql: walletV4Sql },
   { name: 'order numbers v5', marker: 'order_no_v5_applied', sql: orderNoSql },
+  { name: 'premium products v6', marker: 'premium_products_v6_applied', sql: premiumSql },
 ];
 
 async function applyOnceMigrations(env: WorkerEnv): Promise<void> {
