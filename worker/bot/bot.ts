@@ -207,7 +207,7 @@ async function showStarsInvoice(env: WorkerEnv, chatId: number | string, state: 
   const invoice = invoiceRichHtml({
     title: 'فاکتور خرید استارز',
     quantity: qty,
-    orderId: order.id,
+    buyerId: Number(chatId),
     total: order.total_price,
     recipient: order.recipient ?? buyerRecipient(customer),
     confirmData: `pay:${order.id}`,
@@ -399,7 +399,7 @@ async function showConfirm(env: WorkerEnv, chatId: number | string, state: BotSt
   const invoice = invoiceRichHtml({
     title: `فاکتور خرید ${product.name}`,
     quantity: qty,
-    orderId: order.id,
+    buyerId: Number(chatId),
     total: order.total_price,
     recipient: order.recipient ?? buyerRecipient((await getCustomer(env, chatId as number)) ?? { telegram_id: chatId as number }),
     confirmData: `pay:${order.id}`,
