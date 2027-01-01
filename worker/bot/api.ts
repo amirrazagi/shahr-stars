@@ -232,6 +232,24 @@ export async function editMessageText(
   return !!r;
 }
 
+/**
+ * Edit a message into a rich message (body HTML plus the inline buttons as rich buttons).
+ * Without a message id it sends a new rich message. Returns false when Telegram rejects it,
+ * so the caller can fall back to a classic message.
+ */
+export async function editRichMessage(
+  env: WorkerEnv,
+  chatId: number | string,
+  messageId: number,
+  bodyHtml: string,
+  markup: unknown,
+): Promise<boolean> {
+  const html = bodyHtml + inlineButtonsHtml(markup);
+  if (!messageId) return sendRichMessage(env, chatId, html);
+  const r = await call(env, 'editMessageText', { chat_id: chatId, message_id: messageId, rich_message: { html } });
+  return !!r;
+}
+
 /** Copy any message (photo, document, text) from one chat to another, without the forward header. */
 export async function copyMessage(env: WorkerEnv, chatId: number | string, fromChatId: number | string, messageId: number): Promise<boolean> {
   const r = await call(env, 'copyMessage', { chat_id: chatId, from_chat_id: fromChatId, message_id: messageId });

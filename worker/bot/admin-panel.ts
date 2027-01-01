@@ -16,7 +16,7 @@ import {
 import { adminLogLabel } from '../lib/admin.js';
 import { getOrder, logAdmin, updateOrderStatus } from '../db/queries.js';
 import { exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions } from '../pricing/accounting.js';
-import { escHtml, sendDocument, sendMessage } from './api.js';
+import { editRichMessage, escHtml, sendDocument, sendMessage } from './api.js';
 import { botCanReadChannel, normalizeChannel } from './gate.js';
 import {
   adminKeyboard, customersText, logsText, orderKeyboard, orderText,
@@ -26,7 +26,7 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
-import { fetchGramQuote, gramText, servicePrices } from './gram-price.js';
+import { fetchGramQuote, gramRichBody, gramRows, gramText } from './gram-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -189,10 +189,12 @@ export async function handleAdminPanelCallback(
     }
     case 'gram': {
       // Live gram price, owner only (adm: callbacks are routed only for the owner).
-      const [q, services] = await Promise.all([fetchGramQuote(), servicePrices(env)]);
-      await render(env, chatId, messageId, gramText(q, services), {
+      const [q, rows] = await Promise.all([fetchGramQuote(), gramRows(env)]);
+      const markup = {
         inline_keyboard: [[{ text: '🔄 بروزرسانی', callback_data: 'adm:gram' }], [home]],
-      });
+      };
+      const ok = await editRichMessage(env, chatId, messageId, gramRichBody(q, rows), markup);
+      if (!ok) await render(env, chatId, messageId, gramText(q, rows), markup);
       return true;
     }
     case 'starsset': {

@@ -1,13 +1,14 @@
 /**
- * Live gram price (Nobitex, rial → toman) and the gram equivalents of Premium and
- * Stars prices, for the owner's admin panel only. Customers never see any of it,
+ * Live gram price (Nobitex, rial → toman) and the gram view of sale prices, costs
+ * and profits, for the owner's admin panel only. Customers never see any of it,
  * and none of it is used in a sale or cost calculation: prices stay manual.
  */
 import type { WorkerEnv } from '../types.js';
-import { getProduct } from '../db/queries.js';
-import { getStarsUnitPrice } from '../config.js';
+import { listProducts } from '../db/queries.js';
+import { getStarsUnitCost, getStarsUnitPrice } from '../config.js';
 import { computeProductPricing, starsTotal } from '../pricing/engine.js';
 import { fmt } from './admin-ui.js';
+import { escHtml } from './api.js';
 
 export interface GramQuote {
   tomanPerGram: number;
@@ -41,29 +42,34 @@ export async function fetchGramQuote(): Promise<GramQuote | null> {
   }
 }
 
-/** One Premium or Stars line: its sale price in toman (null when not set). */
-export interface ServicePrice {
+/** One row of the gram table: sale price, cost and profit in toman (null when not known). */
+export interface GramRow {
   label: string;
-  tomanPrice: number | null;
+  sale: number | null;
+  cost: number | null;
 }
 
-const PREMIUM_IDS = ['prod_premium_3m', 'prod_premium_6m', 'prod_premium_12m'];
 const STARS_QTYS = [50, 100, 500, 1000];
 
-/** Sale prices of the Premium products and of a few Stars quantities (admin view). */
-export async function servicePrices(env: WorkerEnv): Promise<ServicePrice[]> {
-  const rows: ServicePrice[] = [];
-  for (const id of PREMIUM_IDS) {
-    const p = await getProduct(env, id);
-    if (!p) continue;
+/** Every active product, then a few Stars quantities (Stars are priced per star, not as a product). */
+export async function gramRows(env: WorkerEnv): Promise<GramRow[]> {
+  const rows: GramRow[] = [];
+  const products = await listProducts(env, { activeOnly: true });
+  for (const p of products) {
     const priced = await computeProductPricing(env, p);
-    rows.push({ label: p.name, tomanPrice: priced.sale_price > 0 ? priced.sale_price : null });
+    rows.push({
+      label: p.name,
+      sale: priced.sale_price > 0 ? priced.sale_price : null,
+      cost: priced.cost_toman > 0 ? priced.cost_toman : null,
+    });
   }
   const unit = await getStarsUnitPrice(env);
+  const unitCost = await getStarsUnitCost(env);
   for (const qty of STARS_QTYS) {
     rows.push({
       label: `${fmt(qty)} استارز`,
-      tomanPrice: unit > 0 ? starsTotal(unit, qty) : null,
+      sale: unit > 0 ? starsTotal(unit, qty) : null,
+      cost: unitCost > 0 ? starsTotal(unitCost, qty) : null,
     });
   }
   return rows;
@@ -71,34 +77,70 @@ export async function servicePrices(env: WorkerEnv): Promise<ServicePrice[]> {
 
 const gramDigits = (n: number): string =>
   n.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const DASH = '—';
+const b = (s: string): string => `<b>${escHtml(s)}</b>`;
+const tomanCell = (v: number | null): string => (v === null ? DASH : fmt(v));
+const gramCell = (v: number | null, q: GramQuote | null): string =>
+  v === null || !q ? DASH : gramDigits(v / q.tomanPerGram);
+const profitOf = (r: GramRow): number | null => (r.sale === null || r.cost === null ? null : r.sale - r.cost);
 
-/** Admin-panel text for the gram screen. All digits are Latin. */
-export function gramText(q: GramQuote | null, services: ServicePrice[]): string {
+/**
+ * Rich-message body (no buttons; the caller adds them). Two tables: the quote, and the
+ * sale / cost / profit table. Column order follows the invoice tables: the label is the
+ * last cell, which shows on the right.
+ */
+export function gramRichBody(q: GramQuote | null, rows: GramRow[]): string {
+  const out: string[] = [`<p>${b('💎 قیمت لحظه‌ای گرام (تن‌کوین)')}</p>`];
+
+  out.push('<table bordered>');
+  out.push(`<tr><th>${b('مقدار')}</th><th>${b('مورد')}</th></tr>`);
+  if (!q) {
+    out.push(`<tr><td>${b('دریافت قیمت گرام ناموفق بود')}</td><td>${b('وضعیت')}</td></tr>`);
+  } else {
+    const change = q.dayChangePct === null ? DASH : `${q.dayChangePct > 0 ? '+' : ''}${q.dayChangePct}%`;
+    const time = new Date(q.fetchedAt).toLocaleTimeString('en-GB', {
+      timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    out.push(`<tr><td>${b(`${fmt(q.tomanPerGram)} تومان`)}</td><td>${b('قیمت هر گرام')}</td></tr>`);
+    out.push(`<tr><td>${b(change)}</td><td>${b('تغییر 24 ساعته')}</td></tr>`);
+    out.push(`<tr><td>${b(`${time} (به وقت ایران)`)}</td><td>${b('به‌روزرسانی')}</td></tr>`);
+  }
+  out.push('</table>');
+
+  out.push('<table bordered>');
+  out.push(`<tr><th>${b('فروش (تومان)')}</th><th>${b('فروش (گرم)')}</th><th>${b('هزینه (گرم)')}</th>` +
+    `<th>${b('سود (تومان)')}</th><th>${b('سود (گرم)')}</th><th>${b('محصول')}</th></tr>`);
+  if (rows.length === 0) {
+    out.push(`<tr><td colspan="6">${b('محصول فعالی وجود ندارد')}</td></tr>`);
+  }
+  for (const r of rows) {
+    const profit = profitOf(r);
+    out.push(`<tr><td>${b(tomanCell(r.sale))}</td><td>${b(gramCell(r.sale, q))}</td>` +
+      `<td>${b(gramCell(r.cost, q))}</td><td>${b(tomanCell(profit))}</td>` +
+      `<td>${b(gramCell(profit, q))}</td><td>${b(r.label)}</td></tr>`);
+  }
+  out.push('</table>');
+
+  out.push(`<p>${b('این اعداد فقط در پنل مدیریت نمایش داده می‌شوند. قیمت فروش تغییر نمی‌کند.')}</p>`);
+  return out.join('');
+}
+
+/** Classic text fallback, used only when Telegram rejects the rich message. */
+export function gramText(q: GramQuote | null, rows: GramRow[]): string {
   const lines: string[] = ['<b>💎 قیمت لحظه‌ای گرام (تن‌کوین)</b>', ''];
   if (!q) {
     lines.push('❌ دریافت قیمت گرام ناموفق بود. کمی بعد دوباره امتحان کنید.');
   } else {
-    const time = new Date(q.fetchedAt).toLocaleTimeString('en-GB', {
-      timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
     const change = q.dayChangePct === null ? '—' : `${q.dayChangePct > 0 ? '+' : ''}${q.dayChangePct}%`;
     lines.push(`قیمت هر گرام: <b>${fmt(q.tomanPerGram)}</b> تومان`);
     lines.push(`تغییر 24 ساعته: ${change}`);
-    lines.push(`به‌روزرسانی: ${time} (به وقت ایران)`);
   }
-
-  lines.push('', '<b>🧾 معادل گرم خدمات (قیمت فروش)</b>');
-  for (const s of services) {
-    if (s.tomanPrice === null) {
-      lines.push(`• ${s.label}: قیمت تعیین نشده است`);
-    } else if (!q) {
-      lines.push(`• ${s.label}: ${fmt(s.tomanPrice)} تومان`);
-    } else {
-      lines.push(`• ${s.label}: ${fmt(s.tomanPrice)} تومان ≈ ${gramDigits(s.tomanPrice / q.tomanPerGram)} گرم`);
-    }
+  lines.push('', '<b>🧾 فروش، هزینه و سود (تومان / گرم)</b>');
+  for (const r of rows) {
+    const profit = profitOf(r);
+    lines.push(`• ${escHtml(r.label)}: فروش ${tomanCell(r.sale)} (${gramCell(r.sale, q)} گرم)` +
+      ` | هزینه ${gramCell(r.cost, q)} گرم | سود ${tomanCell(profit)} (${gramCell(profit, q)} گرم)`);
   }
-
-
   lines.push('', '<i>این اعداد فقط در پنل مدیریت نمایش داده می‌شوند. قیمت فروش تغییر نمی‌کند.</i>');
   return lines.join('\n');
 }
