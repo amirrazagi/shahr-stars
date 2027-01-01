@@ -133,10 +133,26 @@ export async function sendRichMessage(
   env: WorkerEnv,
   chatId: number | string,
   html: string,
-  options: { flow?: boolean } = {},
+  options: { flow?: boolean; reply_markup?: unknown } = {},
 ): Promise<boolean> {
-  const r = await call(env, 'sendRichMessage', { chat_id: chatId, rich_message: { html } });
+  // reply_markup is sent as is (for copy_text buttons, which the rich converter cannot express).
+  const payload: Record<string, unknown> = { chat_id: chatId, rich_message: { html } };
+  if (options.reply_markup) payload.reply_markup = options.reply_markup;
+  const r = await call(env, 'sendRichMessage', payload);
   if (options.flow) await trackFlowMessage(env, chatId, messageIdOf(r));
+  return !!r;
+}
+
+/** Classic HTML message with a raw inline keyboard, sent as is (no rich conversion). */
+export async function sendHtmlWithMarkup(
+  env: WorkerEnv,
+  chatId: number | string,
+  html: string,
+  markup: unknown,
+): Promise<boolean> {
+  const r = await call(env, 'sendMessage', {
+    chat_id: chatId, text: html, parse_mode: 'HTML', reply_markup: markup, disable_web_page_preview: true,
+  });
   return !!r;
 }
 
