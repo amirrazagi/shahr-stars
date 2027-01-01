@@ -245,7 +245,7 @@ export async function handleAdminPanelCallback(
       if (!channel || !(await getRequiredChannels(env)).includes(channel)) return true;
       await setPending(env, chatId, { action: 'chlink', channel });
       await render(env, chatId, messageId,
-        `<b>➕ نام کمپین را بفرستید.</b>\nاین نام روی لینک دعوت و در آمار نمایش داده می‌شود (حداکثر ۳۲ نویسه).\nمثال: <code>instagram</code>\nبرای لغو /cancel.`,
+        `<b>➕ نام کمپین را بفرستید.</b>\nاین نام روی لینک دعوت و در آمار نمایش داده می‌شود (حداکثر 32 نویسه).\nمثال: <code>instagram</code>\nبرای لغو /cancel.`,
         { inline_keyboard: [[{ text: '🔙 لینک‌های دعوت', callback_data: `adm:chlinks:${channel}` }]] });
       return true;
     }
@@ -333,7 +333,7 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
 
   switch (pending.action) {
     case 'chlink': {
-      if (!t || t.length > 32) return invalid('نام کمپین باید بین ۱ تا ۳۲ نویسه باشد.');
+      if (!t || t.length > 32) return invalid('نام کمپین باید بین 1 تا 32 نویسه باشد.');
       const url = await createCampaignLink(env, pending.channel, t);
       if (!url) return invalid('ساخت لینک انجام نشد. مطمئن شوید ربات در کانال ادمین است و اجازه‌ی دعوت دارد.');
       await logAdmin(env, actor, 'ساخت لینک دعوت کمپین (تلگرام)', `${pending.channel}: ${t}`);
