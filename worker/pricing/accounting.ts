@@ -129,7 +129,7 @@ export async function exportOrdersCsv(env: WorkerEnv, limit = 1000): Promise<str
   const header = [
     'id', 'telegram_id', 'product_name', 'quantity', 'unit_price', 'total_price',
     'cost_toman', 'status', 'payment_status', 'delivery_status', 'recipient',
-    'tracking_code', 'created_at',
+    'order_no', 'created_at',
   ];
   const lines = [header.join(',')];
   for (const r of rows) {

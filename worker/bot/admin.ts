@@ -78,7 +78,7 @@ export async function showAdminPanel(env: WorkerEnv, chatId: number | string): P
 export function ordersKeyboard(orders: Order[]): unknown {
   return {
     inline_keyboard: orders.map((o) => [{
-      text: `#${o.id.slice(-8)} ${(o.product_name ?? '').slice(0, 28)}`,
+      text: `#${o.order_no ?? o.id.slice(-8)} ${(o.product_name ?? '').slice(0, 28)}`,
       callback_data: `adm:order:${o.id}`,
     }]),
   };
@@ -97,7 +97,6 @@ export function orderKeyboard(o: Order): unknown {
         { text: '⛔ لغو', callback_data: `adm:status:${o.id}:cancelled` },
       ],
       [
-        { text: '🔢 کد پیگیری', callback_data: `adm:ofield:${o.id}:tracking_code` },
         { text: '👤 گیرنده', callback_data: `adm:ofield:${o.id}:recipient` },
       ],
       [{ text: '📝 یادداشت', callback_data: `adm:ofield:${o.id}:notes` }],
@@ -133,7 +132,7 @@ export async function ordersText(env: WorkerEnv, title: string, status?: string)
   if (orders.length === 0) return { text: `<b>${h(title)}</b>\n\nموردی وجود ندارد.`, orders };
   const lines = [`<b>${h(title)}</b>`, ''];
   for (const o of orders) {
-    lines.push(`<b>#${h(o.id)}</b> ${h(o.product_name ?? 'محصول')}`);
+    lines.push(`<b>#${h(String(o.order_no ?? '—'))}</b> ${h(o.product_name ?? 'محصول')}`);
     lines.push(`   وضعیت: ${h(orderStatusText(o))} — مبلغ: <code>${fmt(o.total_price)}</code> تومان — مشتری: <code>${o.telegram_id ?? '—'}</code>`);
     lines.push('');
   }
@@ -144,7 +143,8 @@ export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
   const profit = (o.total_price ?? 0) - (o.cost_toman ?? 0);
   const recipient = await orderRecipientLabel(env, o);
   return [
-    `<b>🧾 سفارش #${h(o.id)}</b>`,
+    `<b>🧾 سفارش #${h(String(o.order_no ?? '—'))}</b>`,
+    `شناسه داخلی: <code>${h(o.id)}</code>`,
     '',
     `محصول: <b>${h(o.product_name ?? '—')}</b>`,
     `تعداد: <code>${fmt(o.quantity)}</code>`,

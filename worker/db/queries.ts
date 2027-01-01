@@ -169,7 +169,8 @@ export async function creditBalance(env: WorkerEnv, telegramId: number, amount: 
 /** Move a draft order to the admin (pending, paid). False if it was not a draft any more. */
 export async function claimDraftOrder(env: WorkerEnv, id: string): Promise<boolean> {
   const n = await changesOf(env,
-    "UPDATE orders SET status = 'pending', payment_status = 'paid', updated_at = ? WHERE id = ? AND status = 'draft'",
+    "UPDATE orders SET status = 'pending', payment_status = 'paid', updated_at = ?, "
+    + "order_no = (SELECT COALESCE(MAX(order_no), 0) + 1 FROM orders) WHERE id = ? AND status = 'draft'",
     now(), id);
   return n === 1;
 }

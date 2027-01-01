@@ -41,7 +41,7 @@ export type Pending =
   | { action: 'pnew'; step: NewProductStep; draft: ProductDraft }
   | { action: 'cnew'; step: 'name' | 'icon'; draft: { name?: string } }
   | { action: 'cfield'; id: string; field: CategoryTextField }
-  | { action: 'ofield'; id: string; field: 'tracking_code' | 'recipient' | 'notes' }
+  | { action: 'ofield'; id: string; field: 'recipient' | 'notes' }
   | { action: 'setting'; key: string }
   | { action: 'find' };
 

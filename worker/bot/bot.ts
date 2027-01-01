@@ -553,7 +553,7 @@ async function confirmOrder(env: WorkerEnv, chatId: number | string, orderId: st
     return;
   }
   if (order.status !== 'draft') {
-    await sendMessage(env, chatId, bold(`ℹ️ این سفارش قبلاً ثبت شده است.\nشماره سفارش: ${order.id}`), { parse_mode: 'HTML' });
+    await sendMessage(env, chatId, bold(`ℹ️ این سفارش قبلاً ثبت شده است.\nشماره پیگیری: ${order.order_no ?? '—'}`), { parse_mode: 'HTML' });
     return;
   }
   const total = order.total_price;
@@ -564,7 +564,7 @@ async function confirmOrder(env: WorkerEnv, chatId: number | string, orderId: st
   }
   // Claim first, so a double tap cannot submit or charge the order twice.
   if (!(await claimDraftOrder(env, order.id))) {
-    await sendMessage(env, chatId, bold(`ℹ️ این سفارش قبلاً ثبت شده است.\nشماره سفارش: ${order.id}`), { parse_mode: 'HTML' });
+    await sendMessage(env, chatId, bold('ℹ️ این سفارش قبلاً ثبت شده است.'), { parse_mode: 'HTML' });
     return;
   }
   if (!(await debitIfEnough(env, Number(chatId), total))) {
@@ -575,7 +575,7 @@ async function confirmOrder(env: WorkerEnv, chatId: number | string, orderId: st
   await clearState(env, chatId);
   const fresh = (await getOrder(env, order.id)) ?? order;
   await sendMessage(env, chatId,
-    bold(`✅ سفارش ثبت شد\n${fresh.product_name ?? 'محصول'} — تعداد: ${fresh.quantity}\nمبلغ: ${fmtToman(fresh.total_price)} (از موجودی کیف پول کسر شد)\nشماره سفارش: ${fresh.id}\n\nسفارش به مدیر ارسال شد و پس از تحویل به شما اطلاع داده می‌شود.`),
+    bold(`✅ سفارش ثبت شد\n${fresh.product_name ?? 'محصول'} — تعداد: ${fresh.quantity}\nمبلغ: ${fmtToman(fresh.total_price)} (از موجودی کیف پول کسر شد)\nشماره پیگیری: ${fresh.order_no}\n\nسفارش به مدیر ارسال شد و پس از تحویل به شما اطلاع داده می‌شود.`),
     { parse_mode: 'HTML' });
   const admin = adminTelegramId(env);
   if (admin !== null) {
@@ -591,7 +591,7 @@ async function sendOrders(env: WorkerEnv, chatId: number | string, telegramId: n
     return;
   }
   const text = orders.map((o) => bold(
-    `▪️ ${o.product_name ?? ''}\nوضعیت: ${orderStatusText(o)}\nمبلغ: ${fmtToman(o.total_price)}\nشماره: ${o.id}`,
+    `▪️ ${o.product_name ?? ''}\nوضعیت: ${orderStatusText(o)}\nمبلغ: ${fmtToman(o.total_price)}\nشماره پیگیری: ${o.order_no ?? '—'}`,
   )).join('\n\n');
   await sendMessage(env, chatId, `${bold('🧾 سفارش‌های من')}\n\n${text}`, { parse_mode: 'HTML' });
 }

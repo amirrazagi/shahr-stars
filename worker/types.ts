@@ -106,6 +106,7 @@ export interface Order {
   delivery_status: DeliveryStatus;
   recipient: string | null;
   tracking_code: string | null;
+  order_no: number | null;
   notes: string | null;
   created_at: number;
   updated_at: number;
