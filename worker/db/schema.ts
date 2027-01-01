@@ -17,6 +17,7 @@ import orderNoSql from '../../migrations/0005_order_number.sql';
 import premiumSql from '../../migrations/0006_premium_products.sql';
 import channelTrackingSql from '../../migrations/0007_channel_tracking.sql';
 import reactionNameSql from '../../migrations/0008_reaction_name.sql';
+import removeFragmentSql from '../../migrations/0009_remove_fragment.sql';
 
 /** Every table the schema creates; used to detect a complete setup. */
 const TABLES = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
@@ -80,6 +81,7 @@ const ONCE_MIGRATIONS = [
   { name: 'premium products v6', marker: 'premium_products_v6_applied', sql: premiumSql },
   { name: 'channel tracking v7', marker: 'channel_tracking_v7_applied', sql: channelTrackingSql },
   { name: 'reaction name v8', marker: 'reaction_name_v8_applied', sql: reactionNameSql },
+  { name: 'remove fragment v9', marker: 'fragment_removed_v9_applied', sql: removeFragmentSql },
 ];
 
 async function applyOnceMigrations(env: WorkerEnv): Promise<void> {
