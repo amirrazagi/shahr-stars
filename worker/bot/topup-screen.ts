@@ -8,6 +8,16 @@ import { escHtml } from './api.js';
 export const TOPUP_PRESETS = [50_000, 100_000, 200_000, 500_000, 1_000_000];
 
 const b = (s: string): string => `<b>${escHtml(s)}</b>`;
+/** Copy buttons under the card: the amount and the card number (Telegram copies the text). */
+export function topupCopyMarkup(amountToman: number, cardNumber: string): unknown {
+  return {
+    inline_keyboard: [[
+      { text: '📋 کپی مبلغ', copy_text: { text: String(Math.round(amountToman)) }, style: 'primary' },
+      { text: '📋 کپی شماره کارت', copy_text: { text: cardNumber }, style: 'primary' },
+    ]],
+  };
+}
+
 const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR-u-nu-latn')} تومان`;
 
 /** Same column order as the invoice and account tables: value cell first, label second. */

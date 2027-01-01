@@ -28,7 +28,7 @@ import {
   claimDraftOrder, createOrder, debitIfEnough, getBalanceToman, releaseDraftOrder, getCustomer, getOrder, getOrdersByTelegram, listCategories,
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
-import { copyMessage } from './api.js';
+import { copyMessage, sendHtmlWithMarkup } from './api.js';
 import { computeOrderTotal, computeProductPricing, starsTotal } from '../pricing/engine.js';
 import { getStarsUnitCost, getStarsUnitPrice } from '../config.js';
 import { adminTelegramId } from '../lib/admin.js';
@@ -38,7 +38,7 @@ import {
 import { invoiceRichHtml } from './invoice.js';
 import { buyerRecipient } from '../lib/recipient.js';
 import { accountRichHtml } from './account.js';
-import { TOPUP_PRESETS, topupCardHtml, topupMenuHtml } from './topup-screen.js';
+import { TOPUP_PRESETS, topupCardHtml, topupCopyMarkup, topupMenuHtml } from './topup-screen.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, orderKeyboard, orderText, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -554,11 +554,12 @@ async function requestTopup(env: WorkerEnv, chatId: number | string, user: { id:
   await setState(env, chatId, state);
   const cardNumber = cardNumberOf(env, s);
   const card = topupCardHtml({ amountToman: amount, cardNumber, holder: s.topup_card_holder || '' });
-  if (await sendRichMessage(env, chatId, card)) return;
+  const copyMarkup = topupCopyMarkup(amount, cardNumber);
+  if (await sendRichMessage(env, chatId, card, { reply_markup: copyMarkup })) return;
   console.warn('[bot] top-up card rich message rejected; sending plain details');
-  await sendMessage(env, chatId,
-    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(cardNumber)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز عکس رسید را ارسال کنید</b>`,
-    { parse_mode: 'HTML' });
+  const plain = `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(cardNumber)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز عکس رسید را ارسال کنید</b>`;
+  if (await sendHtmlWithMarkup(env, chatId, plain, copyMarkup)) return;
+  await sendMessage(env, chatId, plain, { parse_mode: 'HTML' });
 }
 
 /** The customer's receipt (a photo) goes to the admin with approve / reject buttons. */
