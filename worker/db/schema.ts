@@ -16,6 +16,7 @@ import walletV4Sql from '../../migrations/0004_topup_requests.sql';
 import orderNoSql from '../../migrations/0005_order_number.sql';
 import premiumSql from '../../migrations/0006_premium_products.sql';
 import channelTrackingSql from '../../migrations/0007_channel_tracking.sql';
+import reactionNameSql from '../../migrations/0008_reaction_name.sql';
 
 /** Every table the schema creates; used to detect a complete setup. */
 const TABLES = [...schemaSql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
@@ -78,6 +79,7 @@ const ONCE_MIGRATIONS = [
   { name: 'order numbers v5', marker: 'order_no_v5_applied', sql: orderNoSql },
   { name: 'premium products v6', marker: 'premium_products_v6_applied', sql: premiumSql },
   { name: 'channel tracking v7', marker: 'channel_tracking_v7_applied', sql: channelTrackingSql },
+  { name: 'reaction name v8', marker: 'reaction_name_v8_applied', sql: reactionNameSql },
 ];
 
 async function applyOnceMigrations(env: WorkerEnv): Promise<void> {
