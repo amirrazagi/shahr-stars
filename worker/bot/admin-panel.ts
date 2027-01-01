@@ -28,7 +28,7 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
-import { fetchGramQuote, gramFinance, gramKeyboard, gramScreenText } from './gram-price.js';
+import { fetchGramQuote, gramDigits, gramFinance, gramKeyboard, gramScreenText } from './gram-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -198,7 +198,7 @@ export async function handleAdminPanelCallback(
     case 'fee': {
       await setPending(env, chatId, { action: 'transferfee' });
       await render(env, chatId, messageId,
-        '<b>💸 هزینه انتقال ارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>150000</code>\nبرای لغو /cancel.', BACK_ONLY);
+        '<b>💸 هزینه انتقال ارز را به گرم بفرستید.</b>\nعدد، مثال: <code>0.002</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
     case 'starsset': {
@@ -369,13 +369,16 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       return done(s.text + warn, s.kb);
     }
     case 'transferfee': {
-      const n = parseNum(t);
-      if (n === null || n <= 0 || !Number.isInteger(n)) return invalid('هزینه نامعتبر است. یک عدد صحیح بزرگ‌تر از صفر بفرستید.');
-      // Expense: negative amount in the ledger. Sale and cost prices are not touched.
-      await recordTransaction(env, { type: 'fee', amount_toman: -n, fee_toman: n, description: 'هزینه انتقال ارز' });
-      await logAdmin(env, actor, 'ثبت هزینه انتقال ارز (تلگرام)', String(n));
-      const [q, fin] = await Promise.all([fetchGramQuote(), gramFinance(env)]);
-      return done(`<b>✅ هزینه انتقال ارز ${fmt(n)} تومان ثبت شد.</b>\n\n${gramScreenText(q, fin)}`, gramKeyboard());
+      const grams = parseNum(t);
+      if (grams === null || grams <= 0) return invalid('هزینه نامعتبر است. عددی بزرگ‌تر از صفر بفرستید، مثال: 0.002');
+      // The admin types grams; the ledger stores toman at the live price. Sale and cost prices are not touched.
+      const q = await fetchGramQuote();
+      if (!q) return invalid('قیمت گرام در دسترس نیست. کمی بعد دوباره امتحان کنید.');
+      const toman = Math.round(grams * q.tomanPerGram);
+      await recordTransaction(env, { type: 'fee', amount_toman: -toman, fee_toman: toman, description: 'هزینه انتقال ارز' });
+      await logAdmin(env, actor, 'ثبت هزینه انتقال ارز (گرم)', String(grams));
+      const fin = await gramFinance(env);
+      return done(`<b>✅ هزینه انتقال ارز ${gramDigits(grams)} گرم ثبت شد.</b>\n\n${gramScreenText(q, fin)}`, gramKeyboard());
     }
     case 'starscost': {
       const n = parseNum(t);

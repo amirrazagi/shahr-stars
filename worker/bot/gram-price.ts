@@ -47,13 +47,14 @@ export async function gramFinance(env: WorkerEnv): Promise<GramFinance> {
   };
 }
 
-const gramDigits = (n: number): string =>
+/** Grams with 3 decimals, Latin digits. */
+export const gramDigits = (n: number): string =>
   n.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
-/** One finance line: toman, and the same amount in grams at the live price (— when there is no price). */
+/** One finance line in grams at the live price (— when there is no price). */
 const financeLine = (label: string, toman: number, q: GramQuote | null): string => {
   const grams = q ? gramDigits(toman / q.tomanPerGram) : '—';
-  return `${label}: ${fmt(toman)} تومان ≈ ${grams} گرم`;
+  return `${label}: ${grams} گرم`;
 };
 
 /** Screen text: the live gram price in toman, then the 90-day figures in grams. */
@@ -61,7 +62,7 @@ export function gramScreenText(q: GramQuote | null, fin: GramFinance): string {
   const lines: string[] = [];
   if (!q) lines.push('<b>❌ دریافت قیمت گرام ناموفق بود. کمی بعد دوباره امتحان کنید.</b>');
   else lines.push(`<b>💎 قیمت لحظه‌ای گرام: ${fmt(q.tomanPerGram)} تومان</b>`);
-  lines.push('', '<b>💳 مالی 90 روز اخیر (معادل گرم)</b>');
+  lines.push('', '<b>💳 مالی 90 روز اخیر (به گرم)</b>');
   lines.push(financeLine('فروش', fin.sales, q));
   lines.push(financeLine('هزینه خرید', fin.cost, q));
   lines.push(financeLine('سود خالص', fin.profit, q));
