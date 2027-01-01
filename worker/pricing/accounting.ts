@@ -55,6 +55,14 @@ export async function listTransactions(env: WorkerEnv, f: TransactionFilter = {}
 
 // ── Accounting summary ────────────────────────────────────────────────────────
 
+/** Total transfer fees (positive amounts) recorded in the last `rangeDays` days. Not part of profit. */
+export async function feeTotal(env: WorkerEnv, rangeDays = 90): Promise<number> {
+  const from = Math.floor(Date.now() / 1000) - rangeDays * 86400;
+  const row = await first<{ n: number }>(env,
+    "SELECT COALESCE(SUM(fee_toman),0) AS n FROM transactions WHERE type = 'fee' AND created_at >= ?", from);
+  return Number(row?.n ?? 0);
+}
+
 export interface AccountingSummary {
   total_service_cost: number;
   total_sales: number;

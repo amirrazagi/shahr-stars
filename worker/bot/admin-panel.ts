@@ -28,7 +28,7 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
-import { fetchGramQuote, gramKeyboard, gramScreenText } from './gram-price.js';
+import { fetchGramQuote, gramFinance, gramKeyboard, gramScreenText } from './gram-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -191,8 +191,8 @@ export async function handleAdminPanelCallback(
     }
     case 'gram': {
       // Live gram price, owner only (adm: callbacks are routed only for the owner).
-      const q = await fetchGramQuote();
-      await render(env, chatId, messageId, gramScreenText(q), gramKeyboard());
+      const [q, fin] = await Promise.all([fetchGramQuote(), gramFinance(env)]);
+      await render(env, chatId, messageId, gramScreenText(q, fin), gramKeyboard());
       return true;
     }
     case 'fee': {
@@ -374,8 +374,8 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       // Expense: negative amount in the ledger. Sale and cost prices are not touched.
       await recordTransaction(env, { type: 'fee', amount_toman: -n, fee_toman: n, description: 'هزینه انتقال ارز' });
       await logAdmin(env, actor, 'ثبت هزینه انتقال ارز (تلگرام)', String(n));
-      const q = await fetchGramQuote();
-      return done(`<b>✅ هزینه انتقال ارز ${fmt(n)} تومان ثبت شد.</b>\n\n${gramScreenText(q)}`, gramKeyboard());
+      const [q, fin] = await Promise.all([fetchGramQuote(), gramFinance(env)]);
+      return done(`<b>✅ هزینه انتقال ارز ${fmt(n)} تومان ثبت شد.</b>\n\n${gramScreenText(q, fin)}`, gramKeyboard());
     }
     case 'starscost': {
       const n = parseNum(t);
