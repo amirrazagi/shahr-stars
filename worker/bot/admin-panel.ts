@@ -10,7 +10,7 @@
  */
 import type { WorkerEnv } from '../types.js';
 import {
-  getRequiredChannel, getSettings, getStarsUnitCost, getStarsUnitPrice, REQUIRED_CHANNEL_KEY,
+  getRequiredChannels, getSettings, getStarsUnitCost, getStarsUnitPrice, MAX_REQUIRED_CHANNELS, setRequiredChannels,
   setSetting, STARS_COST_KEY, STARS_PRICE_KEY,
 } from '../config.js';
 import { adminLogLabel } from '../lib/admin.js';
@@ -46,17 +46,20 @@ const ORDER_FIELDS: Record<'recipient' | 'notes', string> = {
 // ── Screens ─────────────────────────────────────────────────────────────────
 
 async function channelScreen(env: WorkerEnv): Promise<{ text: string; kb: unknown }> {
-  const channel = await getRequiredChannel(env);
-  const current = channel ? `<b>${escHtml(channel)}</b>` : '<b>غیرفعال</b>';
-  const buttons: unknown[][] = [[{ text: channel ? '✏️ تغییر کانال' : '➕ تنظیم کانال', callback_data: 'adm:channelset' }]];
-  if (channel) buttons.push([{ text: '🗑 غیرفعال‌سازی', callback_data: 'adm:channeldel' }]);
+  const channels = await getRequiredChannels(env);
+  const list = channels.length
+    ? channels.map((c, i) => `${i + 1}. <b>${escHtml(c)}</b>`).join('\n')
+    : '<b>غیرفعال</b>';
+  const buttons: unknown[][] = channels.map((c) => [{ text: `🗑 حذف ${c}`, callback_data: `adm:chdel:${c}` }]);
+  if (channels.length < MAX_REQUIRED_CHANNELS) buttons.push([{ text: '➕ افزودن کانال', callback_data: 'adm:channelset' }]);
   buttons.push([home]);
   return {
     text: [
-      '<b>📣 کانال اجباری</b>',
-      `کانال فعلی: ${current}`,
-      'کاربران برای استفاده از ربات باید عضو این کانال باشند.',
-      '⚠️ ربات باید در کانال ادمین باشد تا عضویت بررسی شود.',
+      '<b>📣 کانال‌های اجباری</b>',
+      `کانال‌های فعلی (${channels.length} از ${MAX_REQUIRED_CHANNELS}):`,
+      list,
+      'کاربران برای استفاده از ربات باید در همهٔ این کانال‌ها عضو باشند.',
+      '⚠️ ربات باید در هر کانال ادمین باشد تا عضویت بررسی شود.',
     ].join('\n'),
     kb: { inline_keyboard: buttons },
   };
@@ -193,14 +196,25 @@ export async function handleAdminPanelCallback(
       return true;
     }
     case 'channelset': {
+      const list = await getRequiredChannels(env);
+      if (list.length >= MAX_REQUIRED_CHANNELS) {
+        const s = await channelScreen(env);
+        await render(env, chatId, messageId, s.text + `\n\n⚠️ حداکثر ${MAX_REQUIRED_CHANNELS} کانال می‌توان تنظیم کرد.`, s.kb);
+        return true;
+      }
       await setPending(env, chatId, { action: 'channel' });
       await render(env, chatId, messageId,
         '<b>✏️ یوزرنیم کانال را بفرستید.</b>\nمثال: <code>@mychannel</code> یا لینک <code>https://t.me/mychannel</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
-    case 'channeldel': {
-      await setSetting(env, REQUIRED_CHANNEL_KEY, '');
-      await logAdmin(env, actor, 'غیرفعال‌سازی کانال اجباری (تلگرام)', '');
+    case 'chdel': {
+      // adm:chdel:@channel — remove one required channel
+      const target = normalizeChannel(a);
+      const list = await getRequiredChannels(env);
+      if (target && list.includes(target)) {
+        await setRequiredChannels(env, list.filter((c) => c !== target));
+        await logAdmin(env, actor, 'حذف کانال اجباری (تلگرام)', target);
+      }
       const s = await channelScreen(env);
       await render(env, chatId, messageId, s.text, s.kb);
       return true;
@@ -269,8 +283,11 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
     case 'channel': {
       const channel = normalizeChannel(t);
       if (!channel) return invalid('یوزرنیم کانال نامعتبر است. مثال: @mychannel');
-      await setSetting(env, REQUIRED_CHANNEL_KEY, channel);
-      await logAdmin(env, actor, 'تنظیم کانال اجباری (تلگرام)', channel);
+      const list = await getRequiredChannels(env);
+      if (list.includes(channel)) return invalid('این کانال قبلاً اضافه شده است.');
+      if (list.length >= MAX_REQUIRED_CHANNELS) return invalid(`حداکثر ${MAX_REQUIRED_CHANNELS} کانال می‌توان تنظیم کرد.`);
+      await setRequiredChannels(env, [...list, channel]);
+      await logAdmin(env, actor, 'افزودن کانال اجباری (تلگرام)', channel);
       const s = await channelScreen(env);
       const access = await botCanReadChannel(env, channel, chatId as number);
       const warn = access ? '' : '\n\n⚠️ ربات به این کانال دسترسی ندارد. ربات را ادمین کانال کنید تا عضویت بررسی شود.';

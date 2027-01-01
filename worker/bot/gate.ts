@@ -1,12 +1,12 @@
 /**
- * Mandatory channel. When the owner has set a channel, customers must be
- * members of it before the bot serves them. The owner is always exempt.
+ * Mandatory channels. When the owner has set channels, customers must be
+ * members of all of them before the bot serves them. The owner is always exempt.
  * Membership is checked live with getChatMember; if Telegram cannot answer
  * (for example the bot is not an admin of the channel) the customer is let
  * through and the event is logged.
  */
 import type { WorkerEnv } from '../types.js';
-import { getRequiredChannel } from '../config.js';
+import { getRequiredChannels } from '../config.js';
 import { bold, getChatMemberStatus } from './api.js';
 
 export const GATE_CHECK_DATA = 'gate:check';
@@ -32,23 +32,28 @@ export async function botCanReadChannel(env: WorkerEnv, channel: string, userId:
 }
 
 /**
- * The gate message to show a customer who has not joined the required channel,
- * or null when the customer may use the bot.
+ * The gate message for a customer who has not joined every required channel, or
+ * null when the customer may use the bot. Each missing channel gets its own join button.
  */
 export async function gateFor(env: WorkerEnv, userId: number): Promise<{ text: string; kb: unknown } | null> {
-  const channel = await getRequiredChannel(env);
-  if (!channel) return null;
-  const status = await getChatMemberStatus(env, channel, userId);
-  if (status === null) {
-    console.warn('[gate] membership check failed; letting the customer through');
-    return null;
+  const channels = await getRequiredChannels(env);
+  if (channels.length === 0) return null;
+  const missing: string[] = [];
+  for (const channel of channels) {
+    const status = await getChatMemberStatus(env, channel, userId);
+    if (status === null) {
+      console.warn('[gate] membership check failed for', channel, '; letting the customer through');
+      continue;
+    }
+    if (!MEMBER_STATUSES.has(status)) missing.push(channel);
   }
-  if (MEMBER_STATUSES.has(status)) return null;
+  if (missing.length === 0) return null;
+  const list = missing.map((c) => `▪️ ${c}`).join('\n');
   return {
-    text: bold(`📢 برای استفاده از ربات، ابتدا در کانال ما عضو شوید:\n${channel}\n\nبعد از عضویت، دکمه «✅ عضو شدم» را بزنید.`),
+    text: bold(`📢 برای استفاده از ربات، ابتدا در کانال‌های زیر عضو شوید:\n${list}\n\nبعد از عضویت، دکمه «✅ عضو شدم» را بزنید.`),
     kb: {
       inline_keyboard: [
-        [{ text: '📢 ورود به کانال', url: channelLink(channel) }],
+        ...missing.map((c) => [{ text: `📢 ورود به ${c}`, url: channelLink(c) }]),
         [{ text: '✅ عضو شدم', callback_data: GATE_CHECK_DATA }],
       ],
     },
