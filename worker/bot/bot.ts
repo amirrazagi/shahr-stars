@@ -473,11 +473,25 @@ async function sendAccount(env: WorkerEnv, chatId: number | string, user: { id: 
 // ── Wallet top-up (card to card, approved by the admin) ─────────────────────
 
 const TOPUP_CANCEL_TEXTS = new Set(['/start', '/menu', '🏠 منوی اصلی']);
+/** Fixed dashboard buttons (reply keyboard, owner's panel button included). */
+const DASHBOARD_TEXTS = new Set<string>(Object.values(REPLY_LABELS));
+
+/**
+ * The card number, digits only so it reads left to right. Source: the Cloudflare
+ * Secret TOPUP_CARD_NUMBER first, then the admin setting. Persian digits are converted.
+ */
+function cardNumberOf(env: WorkerEnv, s: { topup_card_number: string }): string {
+  const raw = String(env.TOPUP_CARD_NUMBER || s.topup_card_number || '');
+  return raw
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\D/g, '');
+}
 
 /** Start a top-up: check the card is configured and the daily limit is not used up. */
 async function startTopup(env: WorkerEnv, chatId: number | string, user: { id: number }): Promise<void> {
   const s = await getSettings(env);
-  if (!s.topup_card_number) {
+  if (!cardNumberOf(env, s)) {
     await sendMessage(env, chatId, bold('⏳ اطلاعات کارت برای شارژ هنوز تنظیم نشده است. لطفاً بعداً دوباره امتحان کنید.'), { parse_mode: 'HTML' });
     return;
   }
@@ -538,11 +552,12 @@ async function requestTopup(env: WorkerEnv, chatId: number | string, user: { id:
   state.step = 'topup_receipt';
   state.topupId = req.id;
   await setState(env, chatId, state);
-  const card = topupCardHtml({ amountToman: amount, cardNumber: s.topup_card_number, holder: s.topup_card_holder || '' });
+  const cardNumber = cardNumberOf(env, s);
+  const card = topupCardHtml({ amountToman: amount, cardNumber, holder: s.topup_card_holder || '' });
   if (await sendRichMessage(env, chatId, card)) return;
   console.warn('[bot] top-up card rich message rejected; sending plain details');
   await sendMessage(env, chatId,
-    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز عکس رسید را ارسال کنید</b>`,
+    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(cardNumber)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز عکس رسید را ارسال کنید</b>`,
     { parse_mode: 'HTML' });
 }
 
@@ -996,9 +1011,15 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
     // Receipt during a top-up: only a photo is accepted. Menu buttons and commands still work.
     if (msg && typeof msg.chat.id === 'number') {
       const st = await getState(env, msg.chat.id);
-      const isMenuText = !!msg.text && (!!REPLY_ACTIONS[msg.text] || TOPUP_CANCEL_TEXTS.has(msg.text));
+      const isDashboard = !!msg.text && (DASHBOARD_TEXTS.has(msg.text.trim()) || TOPUP_CANCEL_TEXTS.has(msg.text));
       const isCommand = !!msg.text && msg.text.trim().startsWith('/');
-      if (st.step === 'topup_receipt' && !isMenuText && !isCommand) {
+      if (st.step === 'topup_receipt' && isDashboard) {
+        // A dashboard button ends the receipt step and is handled below as usual.
+        st.step = 'menu';
+        st.topupId = undefined;
+        await setState(env, msg.chat.id, st);
+      }
+      if (st.step === 'topup_receipt' && !isCommand) {
         if (Array.isArray(msg.photo) && msg.photo.length > 0) {
           await handleTopupReceipt(env, msg.chat.id, msg.message_id, msg.from);
         } else {

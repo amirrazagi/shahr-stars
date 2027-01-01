@@ -7,6 +7,8 @@ export interface WorkerEnv {
   DB: D1Database;
   CACHE: KVNamespace;
   SMTP?: unknown;
+  /** Cloudflare Secret: card number for top-ups (digits, set in the dashboard). */
+  TOPUP_CARD_NUMBER?: string;
 }
 
 // ── Generic ──────────────────────────────────────────────────────────────────
