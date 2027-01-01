@@ -73,12 +73,16 @@ async function clearState(env: WorkerEnv, chatId: number | string): Promise<void
 }
 
 /**
- * Whether a product asks the buyer for a delivery @username after the quantity.
- * Telegram Premium is delivered to an account, so every product in the Premium
- * category asks for it.
+ * Telegram Premium: one subscription per order (no quantity question), delivered
+ * to a @username typed by the buyer.
  */
-function needsRecipient(p: Product): boolean {
+function isPremium(p: Product): boolean {
   return p.category_id === 'cat_premium';
+}
+
+/** Whether a product asks the buyer for a delivery @username after the quantity. */
+function needsRecipient(p: Product): boolean {
+  return isPremium(p);
 }
 
 /** Refresh a product's cost + sale price from live economics, persist it. */
@@ -867,10 +871,20 @@ async function handleCallback(
     state.orderId = undefined;
     state.quantity = undefined;
     state.recipient = undefined;
-    await setState(env, chatId, state);
-    const needsRecip = needsRecipient(product);
     const parts = [bold(product.name)];
     if (product.description) parts.push(bold(product.description));
+    if (isPremium(product)) {
+      // One subscription: skip the quantity question and ask for the recipient.
+      state.quantity = 1;
+      state.step = 'recipient';
+      await setState(env, chatId, state);
+      parts.push(bold('📨 برای تحویل، نام کاربری تلگرام (با @) را وارد کنید.'));
+      await sendMessage(env, chatId, parts.join('\n\n'),
+        { parse_mode: 'HTML', reply_markup: bottomMenuKeyboard(), flow: true });
+      return;
+    }
+    await setState(env, chatId, state);
+    const needsRecip = needsRecipient(product);
     parts.push(bold(`🔢 تعداد را وارد کنید${needsRecip ? ' (سپس نام کاربری تحویل)' : ''}.`));
     await sendMessage(env, chatId, parts.join('\n\n'),
       { parse_mode: 'HTML', reply_markup: bottomMenuKeyboard(), flow: true });
