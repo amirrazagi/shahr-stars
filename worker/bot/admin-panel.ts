@@ -15,8 +15,10 @@ import {
 } from '../config.js';
 import { adminLogLabel } from '../lib/admin.js';
 import { getOrder, logAdmin, updateOrderStatus } from '../db/queries.js';
-import { exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions } from '../pricing/accounting.js';
-import { editRichMessage, escHtml, sendDocument, sendMessage } from './api.js';
+import {
+  exportOrdersCsv, exportTransactionsCsv, getAccountingSummary, listTransactions, recordTransaction,
+} from '../pricing/accounting.js';
+import { escHtml, sendDocument, sendMessage } from './api.js';
 import { botCanReadChannel, normalizeChannel } from './gate.js';
 import {
   adminKeyboard, customersText, logsText, orderKeyboard, orderText,
@@ -26,7 +28,7 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
-import { fetchGramQuote, gramRichBody, gramRows, gramText } from './gram-price.js';
+import { fetchGramQuote, gramKeyboard, gramScreenText } from './gram-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -189,12 +191,14 @@ export async function handleAdminPanelCallback(
     }
     case 'gram': {
       // Live gram price, owner only (adm: callbacks are routed only for the owner).
-      const [q, rows] = await Promise.all([fetchGramQuote(), gramRows(env)]);
-      const markup = {
-        inline_keyboard: [[{ text: '🔄 بروزرسانی', callback_data: 'adm:gram' }], [home]],
-      };
-      const ok = await editRichMessage(env, chatId, messageId, gramRichBody(q, rows), markup);
-      if (!ok) await render(env, chatId, messageId, gramText(q, rows), markup);
+      const q = await fetchGramQuote();
+      await render(env, chatId, messageId, gramScreenText(q), gramKeyboard());
+      return true;
+    }
+    case 'fee': {
+      await setPending(env, chatId, { action: 'transferfee' });
+      await render(env, chatId, messageId,
+        '<b>💸 هزینه انتقال ارز را به تومان بفرستید.</b>\nفقط عدد صحیح، مثال: <code>150000</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
     case 'starsset': {
@@ -363,6 +367,15 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       const access = await botCanReadChannel(env, channel, chatId as number);
       const warn = access ? '' : '\n\n⚠️ ربات به این کانال دسترسی ندارد. ربات را ادمین کانال کنید تا عضویت بررسی شود.';
       return done(s.text + warn, s.kb);
+    }
+    case 'transferfee': {
+      const n = parseNum(t);
+      if (n === null || n <= 0 || !Number.isInteger(n)) return invalid('هزینه نامعتبر است. یک عدد صحیح بزرگ‌تر از صفر بفرستید.');
+      // Expense: negative amount in the ledger. Sale and cost prices are not touched.
+      await recordTransaction(env, { type: 'fee', amount_toman: -n, fee_toman: n, description: 'هزینه انتقال ارز' });
+      await logAdmin(env, actor, 'ثبت هزینه انتقال ارز (تلگرام)', String(n));
+      const q = await fetchGramQuote();
+      return done(`<b>✅ هزینه انتقال ارز ${fmt(n)} تومان ثبت شد.</b>\n\n${gramScreenText(q)}`, gramKeyboard());
     }
     case 'starscost': {
       const n = parseNum(t);
