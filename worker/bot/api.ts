@@ -266,9 +266,9 @@ export function formatInvoice(inv: {
     `\u{25AA} شماره سفارش: ${inv.orderId}`,
     `\u{25AA} محصول: ${inv.product}`,
     `\u{25AA} تعداد / مدت: ${inv.quantity}`,
-    `\u{25AA} قیمت واحد: ${inv.unitPrice.toLocaleString('fa-IR')} تومان`,
-    `\u{25AA} مبلغ نهایی: ${inv.total.toLocaleString('fa-IR')} تومان`,
-    `\u{25AA} تاریخ: ${inv.date.toLocaleDateString('fa-IR')}`,
+    `\u{25AA} قیمت واحد: ${inv.unitPrice.toLocaleString('fa-IR-u-nu-latn')} تومان`,
+    `\u{25AA} مبلغ نهایی: ${inv.total.toLocaleString('fa-IR-u-nu-latn')} تومان`,
+    `\u{25AA} تاریخ: ${inv.date.toLocaleDateString('fa-IR-u-nu-latn')}`,
     `\u{25AA} وضعیت: ${inv.status}`,
   ].join('\n'));
 }

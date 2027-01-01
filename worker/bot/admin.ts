@@ -42,7 +42,7 @@ export function adminCommandOf(text: string): string | null {
 }
 
 const fmt = (n: number | null | undefined): string =>
-  Math.round(Number(n ?? 0) || 0).toLocaleString('fa-IR');
+  Math.round(Number(n ?? 0) || 0).toLocaleString('fa-IR-u-nu-latn');
 
 const h = (s: unknown): string => String(s ?? '')
   .replace(/&/g, '&amp;')
@@ -50,7 +50,7 @@ const h = (s: unknown): string => String(s ?? '')
   .replace(/>/g, '&gt;');
 
 const dateTime = (ts: number | null | undefined): string =>
-  ts ? new Date(ts * 1000).toLocaleString('fa-IR') : '—';
+  ts ? new Date(ts * 1000).toLocaleString('fa-IR-u-nu-latn') : '—';
 
 // ── Keyboards ────────────────────────────────────────────────────────────────
 
@@ -120,7 +120,7 @@ async function dashboardText(env: WorkerEnv): Promise<string> {
     `• در انتظار: <code>${fmt(d.counts.pending_orders)}</code>`,
     `• مشتریان: <code>${fmt(d.counts.customers)}</code>`,
     '',
-    '<b>💰 مالی (۹۰ روز)</b>',
+    '<b>💰 مالی (90 روز)</b>',
     `• فروش: <code>${fmt(d.finance.total_sales)}</code> تومان`,
     `• سود ناخالص: <code>${fmt(d.finance.gross_profit)}</code> تومان`,
     `• سود خالص: <code>${fmt(d.finance.net_profit)}</code> تومان`,
@@ -163,7 +163,7 @@ export async function orderText(env: WorkerEnv, o: Order): Promise<string> {
 export async function customersText(env: WorkerEnv): Promise<string> {
   const cs = await listCustomers(env, 20);
   if (cs.length === 0) return '<b>👥 مشتریان</b>\n\nموردی وجود ندارد.';
-  const lines = ['<b>👥 مشتریان (۲۰ تای آخر)</b>', ''];
+  const lines = ['<b>👥 مشتریان (20 تای آخر)</b>', ''];
   for (const c of cs) {
     const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.username || '—';
     lines.push(`• <code>${c.telegram_id ?? '—'}</code> ${h(name)} — موجودی: <code>${fmt(c.balance_toman)}</code> تومان`);
@@ -192,7 +192,7 @@ const HELP_TEXT = [
   '<b>📖 دستورهای مدیر</b>',
   '',
   '<code>/admin</code> — داشبورد و منوی مدیریت',
-  '<code>/orders</code> — ۱۰ سفارش اخیر',
+  '<code>/orders</code> — 10 سفارش اخیر',
   '<code>/pending</code> — سفارش‌های در انتظار',
   '<code>/customers</code> — مشتریان اخیر',
   '<code>/logs</code> — فعالیت‌های مدیر',

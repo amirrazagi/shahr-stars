@@ -16,7 +16,7 @@ export interface AccountInput {
 }
 
 const b = (s: string): string => `<b>${escHtml(s)}</b>`;
-const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR')} تومان`;
+const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR-u-nu-latn')} تومان`;
 
 /** Rich HTML for the account table. Pass the result to sendRichMessage. */
 export function accountRichHtml(a: AccountInput): string {

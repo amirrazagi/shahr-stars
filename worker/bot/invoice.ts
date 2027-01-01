@@ -17,7 +17,7 @@ export interface InvoiceInput {
 
 const b = (s: string): string => `<b>${escHtml(s)}</b>`;
 const attr = (s: string): string => escHtml(s).replace(/"/g, '&quot;');
-const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR')} تومان`;
+const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR-u-nu-latn')} تومان`;
 
 /** Rich HTML for the invoice. Pass the result to sendRichMessage. */
 export function invoiceRichHtml(inv: InvoiceInput): string {
@@ -28,7 +28,7 @@ export function invoiceRichHtml(inv: InvoiceInput): string {
     '<table bordered>',
     `<tr><th colspan="2">${b(inv.title)}</th></tr>`,
     `<tr><th>${b('اطلاعات')}</th><th>${b('مشخصه')}</th></tr>`,
-    row('مقدار خرید', inv.quantity.toLocaleString('fa-IR')),
+    row('مقدار خرید', inv.quantity.toLocaleString('fa-IR-u-nu-latn')),
     row('ایدی عددی', String(inv.buyerId)),
     row('مبلغ فاکتور', toman(inv.total)),
     row('مبلغ نهایی', toman(inv.total)),

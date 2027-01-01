@@ -155,7 +155,7 @@ export function actionKeyboard(rows: { text: string; data: string }[][]) {
 }
 
 export function formatPrice(n: number): string {
-  return Math.round(n).toLocaleString('fa-IR');
+  return Math.round(n).toLocaleString('fa-IR-u-nu-latn');
 }
 
 export function orderStatusText(o: Order): string {

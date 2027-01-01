@@ -229,7 +229,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
   const back = { inline_keyboard: [[cancelBtn]] };
   switch (step) {
     case 'name':
-      return { text: '<b>➕ محصول جدید — ۱ از ۸</b>\nنام محصول را بفرستید.\nبرای لغو /cancel.', kb: back };
+      return { text: '<b>➕ محصول جدید — 1 از 8</b>\nنام محصول را بفرستید.\nبرای لغو /cancel.', kb: back };
     case 'category': {
       const cats = await listCategories(env);
       if (cats.length === 0) {
@@ -239,7 +239,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
         };
       }
       return {
-        text: '<b>➕ محصول جدید — ۲ از ۸</b>\nدسته‌بندی را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — 2 از 8</b>\nدسته‌بندی را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...cats.map((c, i) => [{ text: `${c.icon || '📦'} ${c.name}`, callback_data: `adm:npcat:${i}` }]),
@@ -250,7 +250,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
     }
     case 'source':
       return {
-        text: '<b>➕ محصول جدید — ۳ از ۸</b>\nمنبع هزینه را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — 3 از 8</b>\nمنبع هزینه را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...Object.keys(SOURCE_LABELS).map((s) => [{ text: SOURCE_LABELS[s], callback_data: `adm:npsrc:${s}` }]),
@@ -259,10 +259,10 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
         },
       };
     case 'cost_toman':
-      return { text: '<b>➕ محصول جدید — ۴ از ۸</b>\nهزینه خرید به تومان را بفرستید (عدد).', kb: back };
+      return { text: '<b>➕ محصول جدید — 4 از 8</b>\nهزینه خرید به تومان را بفرستید (عدد).', kb: back };
     case 'method':
       return {
-        text: '<b>➕ محصول جدید — ۵ از ۸</b>\nروش محاسبه قیمت فروش را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — 5 از 8</b>\nروش محاسبه قیمت فروش را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ...Object.keys(METHOD_LABELS).map((m) => [{ text: METHOD_LABELS[m], callback_data: `adm:npmth:${m}` }]),
@@ -272,14 +272,14 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
       };
     case 'profit_value':
       return {
-        text: `<b>➕ محصول جدید — ۶ از ۸</b>\n${draft.profit_method === 'percent' ? 'درصد سود' : 'مبلغ سود (تومان)'} را بفرستید (عدد).`,
+        text: `<b>➕ محصول جدید — 6 از 8</b>\n${draft.profit_method === 'percent' ? 'درصد سود' : 'مبلغ سود (تومان)'} را بفرستید (عدد).`,
         kb: back,
       };
     case 'sale_price':
-      return { text: '<b>➕ محصول جدید — ۶ از ۸</b>\nقیمت فروش دستی (تومان) را بفرستید (عدد).', kb: back };
+      return { text: '<b>➕ محصول جدید — 6 از 8</b>\nقیمت فروش دستی (تومان) را بفرستید (عدد).', kb: back };
     case 'round':
       return {
-        text: '<b>➕ محصول جدید — ۷ از ۸</b>\nگرد کردن قیمت فروش را انتخاب کنید.',
+        text: '<b>➕ محصول جدید — 7 از 8</b>\nگرد کردن قیمت فروش را انتخاب کنید.',
         kb: {
           inline_keyboard: [
             ROUND_OPTIONS.map((r) => ({ text: r === 0 ? 'بدون گرد کردن' : fmt(r), callback_data: `adm:nprnd:${r}` })),
@@ -288,7 +288,7 @@ async function newStepView(env: WorkerEnv, step: NewProductStep, draft: ProductD
         },
       };
     case 'stock':
-      return { text: '<b>➕ محصول جدید — ۸ از ۸</b>\nموجودی اولیه را بفرستید (عدد؛ صفر برای بدون موجودی).', kb: back };
+      return { text: '<b>➕ محصول جدید — 8 از 8</b>\nموجودی اولیه را بفرستید (عدد؛ صفر برای بدون موجودی).', kb: back };
     case 'confirm': {
       const cat = draft.category_id ? await getCategory(env, draft.category_id) : null;
       const text = [
@@ -338,7 +338,7 @@ function validateProductField(field: ProductTextField, raw: string): { value: st
   switch (field) {
     case 'description':
       if (t === '-') return { value: null };
-      if (!t || t.length > 1000) return { error: 'توضیحات باید بین ۱ تا ۱۰۰۰ نویسه باشد (برای پاک کردن «-»).' };
+      if (!t || t.length > 1000) return { error: 'توضیحات باید بین 1 تا 1000 نویسه باشد (برای پاک کردن «-»).' };
       return { value: t };
     case 'image_url':
       if (t === '-') return { value: null };
@@ -367,7 +367,7 @@ function validateCategoryField(field: CategoryTextField, raw: string): { value: 
   const t = raw.trim();
   switch (field) {
     case 'name':
-      if (!t || t.length > 100) return { error: 'نام باید بین ۱ تا ۱۰۰ نویسه باشد.' };
+      if (!t || t.length > 100) return { error: 'نام باید بین 1 تا 100 نویسه باشد.' };
       return { value: t };
     case 'icon':
       if (t === '-') return { value: null };
@@ -375,7 +375,7 @@ function validateCategoryField(field: CategoryTextField, raw: string): { value: 
       return { value: t };
     case 'description':
       if (t === '-') return { value: null };
-      if (!t || t.length > 300) return { error: 'توضیحات باید بین ۱ تا ۳۰۰ نویسه باشد (برای پاک کردن «-»).' };
+      if (!t || t.length > 300) return { error: 'توضیحات باید بین 1 تا 300 نویسه باشد (برای پاک کردن «-»).' };
       return { value: t };
     case 'sort_order': {
       const n = parseNum(t);
@@ -710,7 +710,7 @@ export async function handleCatalogInput(
       return true;
     }
     case 'pname': {
-      if (!t || t.length > 100) return invalid('نام باید بین ۱ تا ۱۰۰ نویسه باشد.');
+      if (!t || t.length > 100) return invalid('نام باید بین 1 تا 100 نویسه باشد.');
       await updateProduct(env, pending.id, { name: t });
       await logAdmin(env, actor, 'تغییر نام محصول (تلگرام)', t);
       await clearPending(env, chatId);
@@ -743,7 +743,7 @@ export async function handleCatalogInput(
       return handleNewProductText(env, chatId, pending.step, pending.draft, t, invalid);
     case 'cnew': {
       if (pending.step === 'name') {
-        if (!t || t.length > 100) return invalid('نام باید بین ۱ تا ۱۰۰ نویسه باشد.');
+        if (!t || t.length > 100) return invalid('نام باید بین 1 تا 100 نویسه باشد.');
         await setPending(env, chatId, { action: 'cnew', step: 'icon', draft: { name: t } });
         await send('<b>🖼 نماد دسته‌بندی را بفرستید (emoji).</b>\nبرای بدون نماد «-» بفرستید. برای لغو /cancel.');
         return true;
@@ -778,7 +778,7 @@ async function handleNewProductText(
 ): Promise<boolean> {
   switch (step) {
     case 'name': {
-      if (!t || t.length > 100) return invalid('نام باید بین ۱ تا ۱۰۰ نویسه باشد.');
+      if (!t || t.length > 100) return invalid('نام باید بین 1 تا 100 نویسه باشد.');
       await enterFromText(env, chatId, 'category', { ...draft, name: t });
       return true;
     }
