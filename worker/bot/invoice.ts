@@ -22,11 +22,13 @@ const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR')} �
 /** Rich HTML for the invoice. Pass the result to sendRichMessage. */
 export function invoiceRichHtml(inv: InvoiceInput): string {
   const code = inv.orderId.slice(-8);
-  const row = (label: string, value: string): string => `<tr><td>${b(label)}</td><td>${b(value)}</td></tr>`;
+  // Telegram lays table columns out left-to-right, so the value cell comes first in the
+  // markup and the label cell second. That puts «مشخصه» on the right, as in Persian reading order.
+  const row = (label: string, value: string): string => `<tr><td>${b(value)}</td><td>${b(label)}</td></tr>`;
   return [
     '<table bordered>',
     `<tr><th colspan="2">${b(inv.title)}</th></tr>`,
-    `<tr><th>${b('مشخصه')}</th><th>${b('اطلاعات')}</th></tr>`,
+    `<tr><th>${b('اطلاعات')}</th><th>${b('مشخصه')}</th></tr>`,
     row('مقدار خرید', inv.quantity.toLocaleString('fa-IR')),
     row('کد پیگیری', code),
     row('مبلغ فاکتور', toman(inv.total)),
