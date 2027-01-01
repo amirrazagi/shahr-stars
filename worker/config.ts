@@ -72,6 +72,34 @@ export async function getRequiredChannel(env: WorkerEnv): Promise<string> {
   return row?.value?.trim() ?? '';
 }
 
+/** Settings key: JSON list of required channels, each '@username'. */
+export const REQUIRED_CHANNELS_KEY = 'required_channels';
+
+/** Most channels a customer can be asked to join (each one is a Telegram call per check). */
+export const MAX_REQUIRED_CHANNELS = 5;
+
+/**
+ * The required channels. Reads the list; when it has never been saved, falls back
+ * to the older single-channel setting.
+ */
+export async function getRequiredChannels(env: WorkerEnv): Promise<string[]> {
+  const row = await first<{ value: string }>(env, 'SELECT value FROM settings WHERE key = ?', REQUIRED_CHANNELS_KEY);
+  if (!row) {
+    const legacy = await getRequiredChannel(env);
+    return legacy ? [legacy] : [];
+  }
+  try {
+    const list: unknown = JSON.parse(row.value);
+    return Array.isArray(list) ? list.filter((c): c is string => typeof c === 'string' && c.startsWith('@')) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function setRequiredChannels(env: WorkerEnv, channels: string[]): Promise<void> {
+  await setSetting(env, REQUIRED_CHANNELS_KEY, JSON.stringify(channels));
+}
+
 /** Secret getter that never throws — returns '' when unset. */
 export function secret(env: WorkerEnv, name: string): string {
   return (env as unknown as Record<string, string | undefined>)[name] || '';
