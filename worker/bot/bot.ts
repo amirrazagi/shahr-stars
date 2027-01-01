@@ -37,6 +37,7 @@ import {
 } from '../lib/topup-limit.js';
 import { invoiceRichHtml } from './invoice.js';
 import { buyerRecipient } from '../lib/recipient.js';
+import { accountRichHtml } from './account.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, orderKeyboard, orderText, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -446,6 +447,19 @@ async function sendAccount(env: WorkerEnv, chatId: number | string, user: { id: 
   const balance = Number(c?.balance_toman ?? 0);
   const remaining = await remainingTopupToday(env, user.id);
   const phone = c?.phone ? maskPhone(c.phone) : 'ثبت نشده';
+  const table = accountRichHtml({
+    title: 'حساب کاربری',
+    firstName: user.first_name ?? '—',
+    username: user.username ?? null,
+    telegramId: user.id,
+    phone,
+    balanceToman: balance,
+    remainingTopupToman: remaining,
+    orderCount: count,
+  });
+  const buttons = richButtonRowsHtml([[{ text: '➕ افزایش موجودی', data: 'menu:topup', style: 'success' }]]);
+  if (await sendRichMessage(env, chatId, table + buttons)) return;
+  console.warn('[bot] account rich message rejected; sending plain account text');
   await sendMessage(env, chatId,
     bold(`👤 حساب کاربری\nنام: ${user.first_name ?? '—'}\nنام کاربری: ${user.username ? '@' + user.username : 'ندارد'}\nشناسه تلگرام: ${user.id}\nشماره تلفن: ${phone}\n💰 موجودی کیف پول: ${fmtToman(balance)}\n➕ سقف شارژ امروز باقی‌مانده: ${fmtToman(remaining)}\n🧾 تعداد سفارش‌ها: ${count}`),
     { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '➕ افزایش موجودی', callback_data: 'menu:topup' }]] } });
