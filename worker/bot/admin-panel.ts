@@ -27,6 +27,7 @@ import {
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
 import { fetchGramQuote, gramText, servicePrices } from './gram-price.js';
+import { fetchFragmentQuotes } from './fragment-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -189,8 +190,8 @@ export async function handleAdminPanelCallback(
     }
     case 'gram': {
       // Live gram price, owner only (adm: callbacks are routed only for the owner).
-      const [q, services] = await Promise.all([fetchGramQuote(), servicePrices(env)]);
-      await render(env, chatId, messageId, gramText(q, services), {
+      const [q, services, frag] = await Promise.all([fetchGramQuote(), servicePrices(env), fetchFragmentQuotes()]);
+      await render(env, chatId, messageId, gramText(q, services, frag), {
         inline_keyboard: [[{ text: '🔄 بروزرسانی', callback_data: 'adm:gram' }], [home]],
       });
       return true;

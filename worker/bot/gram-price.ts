@@ -8,6 +8,7 @@ import { getProduct } from '../db/queries.js';
 import { getStarsUnitPrice } from '../config.js';
 import { computeProductPricing, starsTotal } from '../pricing/engine.js';
 import { fmt } from './admin-ui.js';
+import { fragmentLines, type FragmentQuotes } from './fragment-price.js';
 
 export interface GramQuote {
   tomanPerGram: number;
@@ -73,7 +74,7 @@ const gramDigits = (n: number): string =>
   n.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
 /** Admin-panel text for the gram screen. All digits are Latin. */
-export function gramText(q: GramQuote | null, services: ServicePrice[]): string {
+export function gramText(q: GramQuote | null, services: ServicePrice[], frag: FragmentQuotes): string {
   const lines: string[] = ['<b>💎 قیمت لحظه‌ای گرام (تن‌کوین)</b>', ''];
   if (!q) {
     lines.push('❌ دریافت قیمت گرام ناموفق بود. کمی بعد دوباره امتحان کنید.');
@@ -97,6 +98,10 @@ export function gramText(q: GramQuote | null, services: ServicePrice[]): string 
       lines.push(`• ${s.label}: ${fmt(s.tomanPrice)} تومان ≈ ${gramDigits(s.tomanPrice / q.tomanPerGram)} گرم`);
     }
   }
+
+  lines.push('', '<b>🛒 قیمت اصلی Fragment (برحسب گرم)</b>');
+  lines.push(...fragmentLines(frag, q ? q.tomanPerGram : null));
+  lines.push('', '<i>واحد ستون اول صفحه‌ی Fragment تأیید نشده است؛ فعلاً گرم فرض شده است.</i>');
 
   lines.push('', '<i>این اعداد فقط در پنل مدیریت نمایش داده می‌شوند. قیمت فروش تغییر نمی‌کند.</i>');
   return lines.join('\n');
