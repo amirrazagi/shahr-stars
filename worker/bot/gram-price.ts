@@ -101,7 +101,6 @@ export function gramText(q: GramQuote | null, services: ServicePrice[], frag: Fr
 
   lines.push('', '<b>🛒 قیمت اصلی Fragment (برحسب گرم)</b>');
   lines.push(...fragmentLines(frag, q ? q.tomanPerGram : null));
-  lines.push('', '<i>واحد ستون اول صفحه‌ی Fragment تأیید نشده است؛ فعلاً گرم فرض شده است.</i>');
 
   lines.push('', '<i>این اعداد فقط در پنل مدیریت نمایش داده می‌شوند. قیمت فروش تغییر نمی‌کند.</i>');
   return lines.join('\n');

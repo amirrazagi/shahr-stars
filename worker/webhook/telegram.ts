@@ -31,9 +31,16 @@ export async function handleTelegramWebhook(
 
   // Log the event (best-effort, never blocks the response).
   try {
-    const u = update as { message?: { chat: { id: number } }; callback_query?: { from: { id: number } } };
-    const chatId = u.message?.chat?.id ?? u.callback_query?.from?.id ?? null;
-    const eventType = u.message ? 'message' : u.callback_query ? 'callback' : 'unknown';
+    const u = update as {
+      message?: { chat: { id: number } };
+      callback_query?: { from: { id: number } };
+      chat_member?: { chat: { id: number } };
+    };
+    const chatId = u.message?.chat?.id ?? u.callback_query?.from?.id ?? u.chat_member?.chat?.id ?? null;
+    const eventType = u.message ? 'message'
+      : u.callback_query ? 'callback'
+      : u.chat_member ? 'chat_member'
+      : 'unknown';
     await env.DB.prepare(
       `INSERT INTO webhook_logs (id, event_type, chat_id, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
     ).bind(

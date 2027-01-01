@@ -1,7 +1,9 @@
 /**
  * Fragment's public Stars and Premium prices, for the owner's admin panel only.
- * The first number on each row is shown as grams, as the owner asked. The second
- * number is the USD price on the page. Nothing here changes a sale price.
+ * Column order on the pages (checked against the API at fragment-api.space):
+ *   Stars:   <quantity> Stars  <USD>  <GRAM>      e.g. 50 Stars  0.75  1.0633
+ *   Premium: <duration>        <GRAM> $<USD>      e.g. 3 months  16.97 $11.99
+ * GRAM is the native coin, renamed from TON. Nothing here changes a sale price.
  * Fragment has no documented API, so this reads the public pages; if the layout
  * changes, the parser returns nothing and the admin sees a failure message.
  */
@@ -9,7 +11,7 @@ import { fmt } from './admin-ui.js';
 
 export interface FragmentRow {
   label: string;
-  /** First number on the row (taken as grams, see the module note). */
+  /** Price in GRAM (the native coin, formerly TON). */
   amount: number;
   /** USD price on the page, or null when it was not found. */
   usd: number | null;
@@ -37,14 +39,14 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-/** Stars rows: "<quantity> Stars <first number> <USD>". Rows such as "1K Stars" have no price and are skipped. */
+/** Stars rows: "<quantity> Stars <USD> <GRAM>". Rows such as "1K Stars" have no price and are skipped. */
 export function parseStars(text: string): FragmentRow[] {
   const re = /(\d{1,3}(?:,\d{3})+|\d+)\s*Stars\s+(\d[\d,]*(?:\.\d+)?)\s+\$?(\d[\d,]*(?:\.\d+)?)/g;
   const rows = new Map<number, FragmentRow>();
   for (const m of text.matchAll(re)) {
     const qty = num(m[1]);
-    const amount = num(m[2]);
-    const usd = num(m[3]);
+    const usd = num(m[2]);
+    const amount = num(m[3]);
     if (!(qty > 0) || !(amount > 0)) continue;
     rows.set(qty, { label: `${qty.toLocaleString('en-US')} استارز`, amount, usd: usd > 0 ? usd : null });
   }
@@ -57,7 +59,7 @@ const PREMIUM_LABELS: Record<string, string> = {
   '1 year': 'Premium 12 ماهه',
 };
 
-/** Premium rows: "<duration> [-NN%] <first number> $<USD>". */
+/** Premium rows: "<duration> [-NN%] <GRAM> $<USD>". */
 export function parsePremium(text: string): FragmentRow[] {
   const re = /(1 year|6 months|3 months)(?:-\d+%)?\s*(\d[\d,]*(?:\.\d+)?)\s*\$(\d[\d,]*(?:\.\d+)?)/g;
   const rows: FragmentRow[] = [];
@@ -103,7 +105,7 @@ export function fragmentLines(frag: FragmentQuotes, gramToman: number | null): s
       return;
     }
     for (const r of rows) {
-      const grams = r.amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const grams = r.amount.toLocaleString('en-US', { maximumFractionDigits: 4 });
       const usd = r.usd === null ? '' : ` — $${r.usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
       if (gramToman === null) {
         lines.push(`• ${r.label}: ${grams}${usd}`);
