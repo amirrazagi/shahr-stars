@@ -29,6 +29,7 @@ import {
   listProducts, setCustomerPhone, upsertCustomer, updateOrderStatus,
 } from '../db/queries.js';
 import { copyMessage, sendHtmlWithMarkup } from './api.js';
+import { recordChannelEvent, type ChatMemberUpdate } from './channel-stats.js';
 import { computeOrderTotal, computeProductPricing, starsTotal } from '../pricing/engine.js';
 import { getStarsUnitCost, getStarsUnitPrice } from '../config.js';
 import { adminTelegramId } from '../lib/admin.js';
@@ -1001,6 +1002,10 @@ async function applyChannelGate(env: WorkerEnv, update: TelegramUpdate): Promise
 /** Entry point used by the webhook. Returns the HTTP status to acknowledge. */
 export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): Promise<{ status: number; handled: boolean }> {
   try {
+    if (update.chat_member) {
+      await recordChannelEvent(env, update.chat_member);
+      return { status: 200, handled: true };
+    }
     if (await applyChannelGate(env, update)) return { status: 200, handled: true };
 
     // message
@@ -1094,6 +1099,8 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
 export { genId, notifyOrderStatus };
 
 interface TelegramUpdate {
+  /** Join / leave of a channel where the bot is admin. Recorded silently, never answered. */
+  chat_member?: ChatMemberUpdate;
   message?: {
     message_id: number;
     chat: { id: number };

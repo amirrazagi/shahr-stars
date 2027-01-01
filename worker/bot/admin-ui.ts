@@ -34,6 +34,7 @@ export type Pending =
   | { action: 'starsprice' }
   | { action: 'starscost' }
   | { action: 'channel' }
+  | { action: 'chlink'; channel: string }
   | { action: 'pstockset'; id: string }
   | { action: 'pname'; id: string }
   | { action: 'pprofit'; id: string }

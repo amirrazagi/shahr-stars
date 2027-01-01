@@ -189,6 +189,25 @@ export async function getChatMemberStatus(env: WorkerEnv, chatId: string, userId
   return typeof status === 'string' ? status : null;
 }
 
+/** Live member count of a channel. Null when Telegram cannot answer. */
+export async function getChatMemberCount(env: WorkerEnv, chatId: string): Promise<number | null> {
+  const r = await call<{ result?: number }>(env, 'getChatMemberCount', { chat_id: chatId });
+  return typeof r?.result === 'number' ? r.result : null;
+}
+
+/** A new invite link for a campaign. The name is what the panel shows (max 32 characters). */
+export async function createChatInviteLink(env: WorkerEnv, chatId: string, name: string): Promise<string | null> {
+  const r = await call<{ result?: { invite_link?: string } }>(env, 'createChatInviteLink', {
+    chat_id: chatId, name: name.slice(0, 32),
+  });
+  const url = r?.result?.invite_link;
+  return typeof url === 'string' ? url : null;
+}
+
+export async function revokeChatInviteLink(env: WorkerEnv, chatId: string, url: string): Promise<boolean> {
+  return !!(await call(env, 'revokeChatInviteLink', { chat_id: chatId, invite_link: url }));
+}
+
 export async function editMessageText(
   env: WorkerEnv,
   chatId: number | string,
