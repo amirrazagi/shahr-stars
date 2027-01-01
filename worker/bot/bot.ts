@@ -38,6 +38,7 @@ import {
 import { invoiceRichHtml } from './invoice.js';
 import { buyerRecipient } from '../lib/recipient.js';
 import { accountRichHtml } from './account.js';
+import { TOPUP_PRESETS, topupCardHtml, topupMenuHtml } from './topup-screen.js';
 import { first } from '../db/d1.js';
 import { adminCommandOf, handleAdminCommand, handleAdminCallback, orderKeyboard, orderText, showAdminPanel } from './admin.js';
 import { cancelAdminInput, handleAdminInput, handleAdminPanelCallback } from './admin-panel.js';
@@ -483,9 +484,61 @@ async function startTopup(env: WorkerEnv, chatId: number | string, user: { id: n
       { parse_mode: 'HTML' });
     return;
   }
+  const c = await getCustomer(env, user.id);
   await setState(env, chatId, { step: 'topup_amount' });
+
+  // Only amounts that fit today's limits are offered as buttons.
+  const presets = TOPUP_PRESETS.filter((a) => a >= s.topup_min_toman && a <= remaining);
+  const amountRows = [];
+  for (let k = 0; k < presets.length; k += 2) {
+    amountRows.push(presets.slice(k, k + 2).map((a) => ({
+      text: `${a.toLocaleString('fa-IR')} تومان`, data: `topup:amt:${a}`, style: 'primary' as const,
+    })));
+  }
+  const rows = [
+    ...amountRows,
+    [{ text: '✏️ مبلغ دلخواه', data: 'topup:custom', style: 'success' as const }],
+    [{ text: '↩️ بازگشت', data: 'menu:home', style: 'danger' as const }],
+  ];
+  const menu = topupMenuHtml({
+    balanceToman: Number(c?.balance_toman ?? 0),
+    minToman: s.topup_min_toman,
+    dailyCapToman: DAILY_TOPUP_LIMIT_TOMAN,
+    remainingToman: remaining,
+  });
+  if (await sendRichMessage(env, chatId, menu + richButtonRowsHtml(rows))) return;
+  console.warn('[bot] top-up menu rich message rejected; sending plain prompt');
   await sendMessage(env, chatId,
     bold(`➕ افزایش موجودی کیف پول\n▪️ حداقل مبلغ: ${fmtToman(s.topup_min_toman)}\n▪️ سقف امروز باقی‌مانده: ${fmtToman(remaining)}\n\nمبلغ شارژ را به تومان بفرستید (فقط عدد).`),
+    { parse_mode: 'HTML' });
+}
+
+/**
+ * Open a top-up request for an amount (typed or chosen with a button), then show
+ * the card details. The minimum and the daily cap are checked here.
+ */
+async function requestTopup(env: WorkerEnv, chatId: number | string, user: { id: number; username?: string; first_name?: string }, amount: number): Promise<void> {
+  const s = await getSettings(env);
+  if (amount < s.topup_min_toman) {
+    await sendMessage(env, chatId, bold(`❌ حداقل شارژ ${fmtToman(s.topup_min_toman)} است.`), { parse_mode: 'HTML' });
+    return;
+  }
+  await upsertCustomer(env, { telegram_id: user.id, username: user.username, first_name: user.first_name });
+  const req = await createTopupRequest(env, user.id, amount);
+  if (!req) {
+    const rem = await remainingTopupToday(env, user.id);
+    await sendMessage(env, chatId, bold(`❌ مبلغ از سقف باقی‌مانده امروز (${fmtToman(rem)}) بیشتر است.`), { parse_mode: 'HTML' });
+    return;
+  }
+  const state = await getState(env, chatId);
+  state.step = 'topup_receipt';
+  state.topupId = req.id;
+  await setState(env, chatId, state);
+  const card = topupCardHtml({ amountToman: amount, cardNumber: s.topup_card_number, holder: s.topup_card_holder || '' });
+  if (await sendRichMessage(env, chatId, card)) return;
+  console.warn('[bot] top-up card rich message rejected; sending plain details');
+  await sendMessage(env, chatId,
+    `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.</b>`,
     { parse_mode: 'HTML' });
 }
 
@@ -669,29 +722,12 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
 
   // Top-up amount, typed in toman.
   if (state.step === 'topup_amount') {
-    const s = await getSettings(env);
     const amount = parseAmount(text);
     if (amount === null) {
       await sendMessage(env, chatId, bold('❌ مبلغ نامعتبر است. فقط عدد به تومان بفرستید.'), { parse_mode: 'HTML' });
       return;
     }
-    if (amount < s.topup_min_toman) {
-      await sendMessage(env, chatId, bold(`❌ حداقل شارژ ${fmtToman(s.topup_min_toman)} است.`), { parse_mode: 'HTML' });
-      return;
-    }
-    await upsertCustomer(env, { telegram_id: user.id, username: user.username, first_name: user.first_name });
-    const req = await createTopupRequest(env, user.id, amount);
-    if (!req) {
-      const rem = await remainingTopupToday(env, user.id);
-      await sendMessage(env, chatId, bold(`❌ مبلغ از سقف باقی‌مانده امروز (${fmtToman(rem)}) بیشتر است.`), { parse_mode: 'HTML' });
-      return;
-    }
-    state.step = 'topup_receipt';
-    state.topupId = req.id;
-    await setState(env, chatId, state);
-    await sendMessage(env, chatId,
-      `<b>💳 مبلغ ${escHtml(fmtToman(amount))} را به کارت زیر واریز کنید:\n\nشماره کارت: <code>${escHtml(s.topup_card_number)}</code>\nبه نام: ${escHtml(s.topup_card_holder || '—')}\n\nبعد از واریز، رسید (عکس یا متن) را همین‌جا بفرستید.</b>`,
-      { parse_mode: 'HTML' });
+    await requestTopup(env, chatId, user, amount);
     return;
   }
 
@@ -848,6 +884,24 @@ async function handleCallback(
 
   if (data === 'menu:topup') {
     await startTopup(env, chatId, user);
+    return;
+  }
+
+  // A ready-made top-up amount, chosen with a button.
+  if (data.startsWith('topup:amt:')) {
+    const amount = Number(data.slice('topup:amt:'.length));
+    if (!Number.isSafeInteger(amount) || amount <= 0) return;
+    await requestTopup(env, chatId, user, amount);
+    return;
+  }
+
+  // «مبلغ دلخواه»: the next message is the typed amount.
+  if (data === 'topup:custom') {
+    const s = await getSettings(env);
+    await setState(env, chatId, { step: 'topup_amount' });
+    await sendMessage(env, chatId,
+      bold(`✏️ مبلغ شارژ را به تومان بفرستید (فقط عدد).\n▪️ حداقل مبلغ: ${fmtToman(s.topup_min_toman)}`),
+      { parse_mode: 'HTML' });
     return;
   }
 
