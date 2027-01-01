@@ -9,7 +9,7 @@ import { bold, sendMessage } from './api.js';
 
 export async function notifyOrderStatus(env: WorkerEnv, order: Order, statusText: string): Promise<void> {
   if (!order.telegram_id) return;
-  const price = Math.round(order.total_price).toLocaleString('fa-IR');
+  const price = Math.round(order.total_price).toLocaleString('fa-IR-u-nu-latn');
   await sendMessage(env, order.telegram_id,
     bold(`📦 وضعیت سفارش ${order.order_no ?? ''}\n\n${order.product_name ?? 'محصول'}\n${statusText}\nمبلغ: ${price} تومان`),
     { parse_mode: 'HTML' });

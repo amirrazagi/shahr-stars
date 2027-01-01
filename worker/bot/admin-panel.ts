@@ -102,7 +102,7 @@ async function settingsScreen(env: WorkerEnv): Promise<{ text: string; kb: unkno
 async function accountingText(env: WorkerEnv): Promise<string> {
   const a = await getAccountingSummary(env, 90);
   return [
-    '<b>💳 مالی (۹۰ روز اخیر)</b>',
+    '<b>💳 مالی (90 روز اخیر)</b>',
     `فروش: <b>${fmt(a.total_sales)}</b> تومان`,
     `هزینهٔ خرید: <b>${fmt(a.total_service_cost)}</b> تومان`,
     `سود خالص: <b>${fmt(a.total_profit)}</b> تومان`,
@@ -294,7 +294,7 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
     }
     case 'ofield': {
       const value = t === '-' ? null : t;
-      if (value !== null && (!value || value.length > 300)) return invalid('متن باید بین ۱ تا ۳۰۰ نویسه باشد.');
+      if (value !== null && (!value || value.length > 300)) return invalid('متن باید بین 1 تا 300 نویسه باشد.');
       const o = await getOrder(env, pending.id);
       if (!o) return done('❌ سفارش یافت نشد.');
       await updateOrderStatus(env, o.id, { [pending.field]: value } as { recipient?: string | null; notes?: string | null });
@@ -309,7 +309,7 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
         if (n === null || n < 0) return invalid('عدد نامعتبر است.');
         value = String(n);
       } else {
-        if (!t || t.length > 100) return invalid('متن باید بین ۱ تا ۱۰۰ نویسه باشد.');
+        if (!t || t.length > 100) return invalid('متن باید بین 1 تا 100 نویسه باشد.');
         value = t;
       }
       await setSetting(env, pending.key, value);

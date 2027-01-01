@@ -87,7 +87,7 @@ export function parseNum(raw: string): number | null {
 }
 
 export const fmt = (n: number | null | undefined): string =>
-  Math.round(Number(n ?? 0) || 0).toLocaleString('fa-IR');
+  Math.round(Number(n ?? 0) || 0).toLocaleString('fa-IR-u-nu-latn');
 
 export const home = { text: '🏠 پنل مدیریت', callback_data: 'adm:panel' };
 export const cancelBtn = { text: '↩️ انصراف', callback_data: 'adm:cancel' };

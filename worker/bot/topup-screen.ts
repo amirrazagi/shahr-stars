@@ -8,7 +8,7 @@ import { escHtml } from './api.js';
 export const TOPUP_PRESETS = [50_000, 100_000, 200_000, 500_000, 1_000_000];
 
 const b = (s: string): string => `<b>${escHtml(s)}</b>`;
-const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR')} تومان`;
+const toman = (n: number): string => `${Math.round(n).toLocaleString('fa-IR-u-nu-latn')} تومان`;
 
 /** Same column order as the invoice and account tables: value cell first, label second. */
 const row = (label: string, valueHtml: string): string => `<tr><td>${valueHtml}</td><td>${b(label)}</td></tr>`;

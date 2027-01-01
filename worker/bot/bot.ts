@@ -91,7 +91,7 @@ async function refreshProduct(env: WorkerEnv, p: Product): Promise<Product> {
 }
 
 const fmtToman = (n: number | null | undefined): string =>
-  `${Math.round(Number(n ?? 0)).toLocaleString('fa-IR')} تومان`;
+  `${Math.round(Number(n ?? 0)).toLocaleString('fa-IR-u-nu-latn')} تومان`;
 
 async function sendWelcome(env: WorkerEnv, chatId: number | string, firstName: string | undefined, isAdmin: boolean): Promise<void> {
   await sendMessage(env, chatId,
@@ -131,7 +131,7 @@ const STARS_INTRO = [
   '📢 پرداخت هزینه تبلیغات تلگرام',
   '🛍 خرید گیفت و خدمات درون‌برنامه‌ای',
   '🚀 خرید آسان، پرداخت امن و تحویل آنی همراه با پشتیبانی کامل!',
-  '📊 حداقل سفارش: ۵۰ استارز',
+  '📊 حداقل سفارش: 50 استارز',
   '🔢 تعداد استارز مورد نظرت رو وارد کن:',
 ];
 
@@ -480,7 +480,7 @@ async function startTopup(env: WorkerEnv, chatId: number | string, user: { id: n
   const remaining = await remainingTopupToday(env, user.id);
   if (remaining <= 0) {
     await sendMessage(env, chatId,
-      bold(`⛔ سقف شارژ امروز (${fmtToman(DAILY_TOPUP_LIMIT_TOMAN)}) تکمیل شده است.\nفردا بعد از ساعت ۰۰:۰۰ به وقت ایران دوباره امتحان کنید.`),
+      bold(`⛔ سقف شارژ امروز (${fmtToman(DAILY_TOPUP_LIMIT_TOMAN)}) تکمیل شده است.\nفردا بعد از ساعت 00:00 به وقت ایران دوباره امتحان کنید.`),
       { parse_mode: 'HTML' });
     return;
   }
@@ -492,7 +492,7 @@ async function startTopup(env: WorkerEnv, chatId: number | string, user: { id: n
   const amountRows = [];
   for (let k = 0; k < presets.length; k += 2) {
     amountRows.push(presets.slice(k, k + 2).map((a) => ({
-      text: `${a.toLocaleString('fa-IR')} تومان`, data: `topup:amt:${a}`, style: 'primary' as const,
+      text: `${a.toLocaleString('fa-IR-u-nu-latn')} تومان`, data: `topup:amt:${a}`, style: 'primary' as const,
     })));
   }
   const rows = [
@@ -779,7 +779,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
     const amount = parseAmount(text);
     if (amount !== null) {
       if (amount < 50) {
-        await sendMessage(env, chatId, bold('❌ حداقل سفارش ۵۰ استارز است.'), { parse_mode: 'HTML' });
+        await sendMessage(env, chatId, bold('❌ حداقل سفارش 50 استارز است.'), { parse_mode: 'HTML' });
         return;
       }
       await sendStarsRecipient(env, chatId, amount);
@@ -795,7 +795,7 @@ async function handleText(env: WorkerEnv, chatId: number | string, text: string,
       return;
     }
     if (!/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t)) {
-      await sendMessage(env, chatId, bold('❌ یوزرنیم نامعتبر است. فقط حروف انگلیسی، عدد و _ (بین ۵ تا ۳۲ کاراکتر).'), { parse_mode: 'HTML' });
+      await sendMessage(env, chatId, bold('❌ یوزرنیم نامعتبر است. فقط حروف انگلیسی، عدد و _ (بین 5 تا 32 کاراکتر).'), { parse_mode: 'HTML' });
       return;
     }
     state.recipient = `@${t}`;
