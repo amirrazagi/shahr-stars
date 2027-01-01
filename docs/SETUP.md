@@ -77,8 +77,10 @@ npm run deploy
    # دسترسی به worker و تنظیم webhook (ویلکور):
    curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook" \
      -H "Content-Type: application/json" \
-     -d '{"url":"https://<worker-name>.<subdomain>.workers.dev/webhook","secret_token":"<SAME_SECRET>"}'
+     -d '{"url":"https://<worker-name>.<subdomain>.workers.dev/webhook","secret_token":"<SAME_SECRET>","allowed_updates":["message","callback_query","chat_member"]}'
    ```
+
+   `chat_member` برای آمار ورود و خروج کانال‌های اجباری لازم است. اگر قبلاً webhook را بدون آن تنظیم کرده‌اید، همین دستور را یک بار دوباره اجرا کنید. ربات باید در هر کانال اجباری **ادمین** باشد و اجازهٔ دعوت (ساخت لینک) هم داشته باشد.
 
 
 ## ۸. پنل مدیریت

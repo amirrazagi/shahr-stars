@@ -55,6 +55,6 @@ export async function setTelegramWebhook(env: WorkerEnv, url: string): Promise<u
   return fetchJson(`https://api.telegram.org/bot${token}/setWebhook`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ url, secret_token: secret(env, 'TELEGRAM_WEBHOOK_SECRET'), allowed_updates: ['message', 'callback_query'] }),
+    body: JSON.stringify({ url, secret_token: secret(env, 'TELEGRAM_WEBHOOK_SECRET'), allowed_updates: ['message', 'callback_query', 'chat_member'] }),
   }, 15000);
 }

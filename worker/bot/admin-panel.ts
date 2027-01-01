@@ -26,6 +26,9 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
+import {
+  buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
+} from './channel-stats.js';
 
 export { cancelAdminInput } from './admin-ui.js';
 
@@ -50,7 +53,10 @@ async function channelScreen(env: WorkerEnv): Promise<{ text: string; kb: unknow
   const list = channels.length
     ? channels.map((c, i) => `${i + 1}. <b>${escHtml(c)}</b>`).join('\n')
     : '<b>غیرفعال</b>';
-  const buttons: unknown[][] = channels.map((c) => [{ text: `🗑 حذف ${c}`, callback_data: `adm:chdel:${c}` }]);
+  const buttons: unknown[][] = channels.map((c) => [
+    { text: `📊 ${c}`, callback_data: `adm:chstat:${c}` },
+    { text: '🗑 حذف', callback_data: `adm:chdel:${c}` },
+  ]);
   if (channels.length < MAX_REQUIRED_CHANNELS) buttons.push([{ text: '➕ افزودن کانال', callback_data: 'adm:channelset' }]);
   buttons.push([home]);
   return {
@@ -207,6 +213,52 @@ export async function handleAdminPanelCallback(
         '<b>✏️ یوزرنیم کانال را بفرستید.</b>\nمثال: <code>@mychannel</code> یا لینک <code>https://t.me/mychannel</code>\nبرای لغو /cancel.', BACK_ONLY);
       return true;
     }
+    case 'chstat':
+    case 'chlinks':
+    case 'chbuyers':
+    case 'chrecent': {
+      // adm:<view>:@channel — statistics screens of one required channel
+      const channel = normalizeChannel(a);
+      if (!channel || !(await getRequiredChannels(env)).includes(channel)) {
+        const s = await channelScreen(env);
+        await render(env, chatId, messageId, s.text, s.kb);
+        return true;
+      }
+      const view = action === 'chstat' ? await channelStatsView(env, channel)
+        : action === 'chlinks' ? await linksView(env, channel)
+        : action === 'chbuyers' ? await buyersView(env, channel)
+        : await recentView(env, channel);
+      await render(env, chatId, messageId, view.text, view.kb);
+      return true;
+    }
+    case 'chcsv': {
+      // adm:chcsv:@channel — the file is sent only when the admin asks for it
+      const channel = normalizeChannel(a);
+      if (!channel || !(await getRequiredChannels(env)).includes(channel)) return true;
+      await sendDocument(env, chatId, `channel-${channel.slice(1)}.csv`, await eventsCsv(env, channel),
+        `رویدادهای ورود و خروج ${channel}`);
+      return true;
+    }
+    case 'chlink': {
+      // adm:chlink:@channel — ask for the campaign name
+      const channel = normalizeChannel(a);
+      if (!channel || !(await getRequiredChannels(env)).includes(channel)) return true;
+      await setPending(env, chatId, { action: 'chlink', channel });
+      await render(env, chatId, messageId,
+        `<b>➕ نام کمپین را بفرستید.</b>\nاین نام روی لینک دعوت و در آمار نمایش داده می‌شود (حداکثر 32 نویسه).\nمثال: <code>instagram</code>\nبرای لغو /cancel.`,
+        { inline_keyboard: [[{ text: '🔙 لینک‌های دعوت', callback_data: `adm:chlinks:${channel}` }]] });
+      return true;
+    }
+    case 'chrev': {
+      // adm:chrev:<linkId> — revoke a campaign link, then show the list again
+      const channel = await revokeCampaignLink(env, a);
+      if (channel) {
+        await logAdmin(env, actor, 'باطل کردن لینک دعوت کمپین (تلگرام)', channel);
+        const view = await linksView(env, channel);
+        await render(env, chatId, messageId, view.text, view.kb);
+      }
+      return true;
+    }
     case 'chdel': {
       // adm:chdel:@channel — remove one required channel
       const target = normalizeChannel(a);
@@ -280,6 +332,14 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
   if (await handleCatalogInput(env, chatId, pending, text)) return true;
 
   switch (pending.action) {
+    case 'chlink': {
+      if (!t || t.length > 32) return invalid('نام کمپین باید بین 1 تا 32 نویسه باشد.');
+      const url = await createCampaignLink(env, pending.channel, t);
+      if (!url) return invalid('ساخت لینک انجام نشد. مطمئن شوید ربات در کانال ادمین است و اجازه‌ی دعوت دارد.');
+      await logAdmin(env, actor, 'ساخت لینک دعوت کمپین (تلگرام)', `${pending.channel}: ${t}`);
+      const view = await linksView(env, pending.channel);
+      return done(view.text, view.kb);
+    }
     case 'channel': {
       const channel = normalizeChannel(t);
       if (!channel) return invalid('یوزرنیم کانال نامعتبر است. مثال: @mychannel');
