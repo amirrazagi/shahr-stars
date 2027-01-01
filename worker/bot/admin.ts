@@ -50,7 +50,7 @@ const h = (s: unknown): string => String(s ?? '')
   .replace(/>/g, '&gt;');
 
 const dateTime = (ts: number | null | undefined): string =>
-  ts ? new Date(ts * 1000).toLocaleString('fa-IR-u-nu-latn') : '—';
+  ts ? new Date(ts * 1000).toLocaleString('fa-IR-u-nu-latn', { timeZone: 'Asia/Tehran' }) : '—';
 
 // ── Keyboards ────────────────────────────────────────────────────────────────
 
