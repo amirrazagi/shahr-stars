@@ -1,7 +1,7 @@
 /**
  * Owner-only control panel inside the Telegram bot.
  *
- * Covers: orders (list, status, tracking code, recipient, notes), Stars prices,
+ * Covers: orders (list, status, recipient, notes), Stars prices,
  * products and categories (see admin-catalog.ts), the mandatory channel,
  * accounting, transactions and CSV export, customers, logs, settings, and bulk
  * price recalculation.
@@ -38,8 +38,7 @@ const SETTING_LABELS: Record<string, string> = {
 };
 const NUMERIC_SETTINGS = new Set(['topup_min_toman']);
 
-const ORDER_FIELDS: Record<'tracking_code' | 'recipient' | 'notes', string> = {
-  tracking_code: 'کد پیگیری',
+const ORDER_FIELDS: Record<'recipient' | 'notes', string> = {
   recipient: 'گیرنده',
   notes: 'یادداشت',
 };
@@ -298,7 +297,7 @@ export async function handleAdminInput(env: WorkerEnv, chatId: number | string, 
       if (value !== null && (!value || value.length > 300)) return invalid('متن باید بین ۱ تا ۳۰۰ نویسه باشد.');
       const o = await getOrder(env, pending.id);
       if (!o) return done('❌ سفارش یافت نشد.');
-      await updateOrderStatus(env, o.id, { [pending.field]: value } as { recipient?: string | null; tracking_code?: string | null; notes?: string | null });
+      await updateOrderStatus(env, o.id, { [pending.field]: value } as { recipient?: string | null; notes?: string | null });
       await logAdmin(env, actor, `ویرایش سفارش (تلگرام): ${pending.field}`, o.id);
       const fresh = (await getOrder(env, o.id)) ?? o;
       return done(await orderText(env, fresh), orderKeyboard(fresh));

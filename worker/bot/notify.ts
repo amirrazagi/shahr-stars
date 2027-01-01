@@ -11,6 +11,6 @@ export async function notifyOrderStatus(env: WorkerEnv, order: Order, statusText
   if (!order.telegram_id) return;
   const price = Math.round(order.total_price).toLocaleString('fa-IR');
   await sendMessage(env, order.telegram_id,
-    bold(`📦 وضعیت سفارش ${order.id}\n\n${order.product_name ?? 'محصول'}\n${statusText}\nمبلغ: ${price} تومان`),
+    bold(`📦 وضعیت سفارش ${order.order_no ?? ''}\n\n${order.product_name ?? 'محصول'}\n${statusText}\nمبلغ: ${price} تومان`),
     { parse_mode: 'HTML' });
 }
