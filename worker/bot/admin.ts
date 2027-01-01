@@ -61,6 +61,7 @@ export function adminKeyboard(): unknown {
       [{ text: '⏳ در انتظار', callback_data: 'adm:pending' }, { text: '🔍 جستجوی سفارش', callback_data: 'adm:find' }],
       [{ text: '📦 محصولات', callback_data: 'adm:prods' }, { text: '🗂 دسته‌بندی‌ها', callback_data: 'adm:cats' }],
       [{ text: '⭐ قیمت استارز', callback_data: 'adm:stars' }, { text: '📣 کانال اجباری', callback_data: 'adm:channel' }],
+      [{ text: '💎 قیمت لحظه‌ای گرام', callback_data: 'adm:gram' }],
       [{ text: '💳 مالی', callback_data: 'adm:fin' }, { text: '🧾 تراکنش‌ها', callback_data: 'adm:tx' }],
       [{ text: '👥 مشتریان', callback_data: 'adm:customers' }, { text: '📜 لاگ‌ها', callback_data: 'adm:logs' }],
       [{ text: '📤 خروجی سفارش‌ها', callback_data: 'adm:csv:orders' }, { text: '📤 خروجی تراکنش‌ها', callback_data: 'adm:csv:tx' }],

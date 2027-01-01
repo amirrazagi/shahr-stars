@@ -26,6 +26,7 @@ import {
   type Pending, cancelAdminInput,
 } from './admin-ui.js';
 import { handleCatalogCallback, handleCatalogInput } from './admin-catalog.js';
+import { fetchGramQuote, gramText } from './gram-price.js';
 import {
   buyersView, channelStatsView, createCampaignLink, eventsCsv, linksView, recentView, revokeCampaignLink,
 } from './channel-stats.js';
@@ -184,6 +185,14 @@ export async function handleAdminPanelCallback(
     case 'stars': {
       const s = await starsScreen(env);
       await render(env, chatId, messageId, s.text, s.kb);
+      return true;
+    }
+    case 'gram': {
+      // Live gram price, owner only (adm: callbacks are routed only for the owner).
+      const q = await fetchGramQuote();
+      await render(env, chatId, messageId, gramText(q), {
+        inline_keyboard: [[{ text: '🔄 بروزرسانی', callback_data: 'adm:gram' }], [home]],
+      });
       return true;
     }
     case 'starsset': {
