@@ -542,7 +542,7 @@ async function requestTopup(env: WorkerEnv, chatId: number | string, user: { id:
     { parse_mode: 'HTML' });
 }
 
-/** The customer's receipt (photo, document or text) goes to the admin with approve / reject buttons. */
+/** The customer's receipt (a photo) goes to the admin with approve / reject buttons. */
 async function handleTopupReceipt(
   env: WorkerEnv,
   chatId: number | string,
@@ -979,12 +979,20 @@ export async function handleBotUpdate(env: WorkerEnv, update: TelegramUpdate): P
       await handleContact(env, msg.chat.id, msg.from, msg.contact);
       return { status: 200, handled: true };
     }
-    // Receipt during a top-up (photo, document or text). Menu buttons still work.
+    // Receipt during a top-up: only a photo is accepted. Menu buttons and commands still work.
     if (msg && typeof msg.chat.id === 'number') {
       const st = await getState(env, msg.chat.id);
       const isMenuText = !!msg.text && (!!REPLY_ACTIONS[msg.text] || TOPUP_CANCEL_TEXTS.has(msg.text));
-      if (st.step === 'topup_receipt' && !isMenuText) {
-        await handleTopupReceipt(env, msg.chat.id, msg.message_id, msg.from);
+      const isCommand = !!msg.text && msg.text.trim().startsWith('/');
+      if (st.step === 'topup_receipt' && !isMenuText && !isCommand) {
+        if (Array.isArray(msg.photo) && msg.photo.length > 0) {
+          await handleTopupReceipt(env, msg.chat.id, msg.message_id, msg.from);
+        } else {
+          // Only a photo of the receipt is accepted; anything else is refused and the step stays open.
+          await sendMessage(env, msg.chat.id,
+            bold('❌ فقط عکس رسید واریز قابل قبول است. لطفاً عکس رسید را بفرستید یا از منو یکی از گزینه‌ها را انتخاب کنید.'),
+            { parse_mode: 'HTML' });
+        }
         return { status: 200, handled: true };
       }
     }
@@ -1056,6 +1064,7 @@ interface TelegramUpdate {
     from: { id: number; username?: string; first_name?: string };
     text?: string;
     contact?: { phone_number: string; user_id?: number; first_name?: string };
+    photo?: { file_id: string; width: number; height: number }[];
   };
   callback_query?: {
     id: string;
